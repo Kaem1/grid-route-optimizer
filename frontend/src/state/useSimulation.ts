@@ -32,6 +32,7 @@ export interface SimulationState {
   stop: () => void;
   stepForward: () => void;
   stepBackward: () => void;
+  skipToEnd: () => void;
   togglePlay: () => void;
   setSpeed: (speed: number) => void;
 }
@@ -201,6 +202,18 @@ export function useSimulation(): SimulationState {
     setStep(stepRef.current);
   }, []);
 
+  const skipToEnd = useCallback(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+
+    setIsPlaying(false);
+    for (let next = stepRef.current + 1; next <= runtime.maxStep; next++) {
+      applyStepEvents(runtime, next, 1);
+    }
+    stepRef.current = runtime.maxStep;
+    setStep(runtime.maxStep);
+  }, []);
+
   const togglePlay = useCallback(() => {
     setIsPlaying((playing) => !playing);
   }, []);
@@ -257,6 +270,7 @@ export function useSimulation(): SimulationState {
     stop,
     stepForward,
     stepBackward,
+    skipToEnd,
     togglePlay,
     setSpeed,
   };

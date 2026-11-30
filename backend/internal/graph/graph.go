@@ -7,17 +7,32 @@ package graph
 import "sort"
 
 // VertexID uniquely identifies a vertex. For 2D grids it is the "x,y"
-// string produced by grid.VertexID, matching the format the frontend
-// already uses for its own vertex/edge identifiers.
+// string produced by grid.VertexID, for 3D grids "x,y,z", matching the
+// format the frontend already uses for its own vertex/edge identifiers.
 type VertexID string
 
 // Vertex is the domain representation of a single grid cell (see project
-// instructions, section 17). Z is intentionally omitted for now but adding
-// it later would not require touching this package's API shape.
+// instructions, section 17). Z is always 0 on 2D boards.
 type Vertex struct {
 	ID VertexID
 	X  int
 	Y  int
+	Z  int
+}
+
+// Less orders vertices by (Z,Y,X,ID), the deterministic order used by every
+// traversal. On 2D boards (Z == 0 everywhere) this is the old (Y,X,ID) order.
+func (v Vertex) Less(o Vertex) bool {
+	if v.Z != o.Z {
+		return v.Z < o.Z
+	}
+	if v.Y != o.Y {
+		return v.Y < o.Y
+	}
+	if v.X != o.X {
+		return v.X < o.X
+	}
+	return v.ID < o.ID
 }
 
 // Graph is an undirected graph: a passage between A and B is symmetric.
@@ -104,20 +119,13 @@ func (g *Graph) Neighbors(id VertexID) []VertexID {
 	}
 
 	sort.Slice(out, func(i, j int) bool {
-		vi, vj := g.vertices[out[i]], g.vertices[out[j]]
-		if vi.Y != vj.Y {
-			return vi.Y < vj.Y
-		}
-		if vi.X != vj.X {
-			return vi.X < vj.X
-		}
-		return out[i] < out[j]
+		return g.vertices[out[i]].Less(g.vertices[out[j]])
 	})
 
 	return out
 }
 
-// Vertices returns every vertex in the graph, sorted by (Y,X,ID) for
+// Vertices returns every vertex in the graph, sorted by (Z,Y,X,ID) for
 // deterministic iteration (matching Neighbors' ordering convention).
 func (g *Graph) Vertices() []Vertex {
 	out := make([]Vertex, 0, len(g.vertices))
@@ -125,15 +133,7 @@ func (g *Graph) Vertices() []Vertex {
 		out = append(out, v)
 	}
 
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Y != out[j].Y {
-			return out[i].Y < out[j].Y
-		}
-		if out[i].X != out[j].X {
-			return out[i].X < out[j].X
-		}
-		return out[i].ID < out[j].ID
-	})
+	sort.Slice(out, func(i, j int) bool { return out[i].Less(out[j]) })
 
 	return out
 }

@@ -4,6 +4,11 @@ export function vertexId(x: number, y: number): string {
   return `${x},${y}`;
 }
 
+// 3D boards use "x,y,z" ids (z = layer), matching backend/internal/grid.
+export function vertexId3D(x: number, y: number, z: number): string {
+  return `${x},${y},${z}`;
+}
+
 // Canonical, direction-independent key for an edge between two adjacent vertices.
 export function edgeKey(x1: number, y1: number, x2: number, y2: number): string {
   const a = vertexId(x1, y1);

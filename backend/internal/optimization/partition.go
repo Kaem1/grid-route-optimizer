@@ -115,7 +115,7 @@ func coverage(g *graph.Graph, walks [][]graph.VertexID) (int, float64) {
 }
 
 // sortedCells returns a region's vertex IDs in the same deterministic
-// (Y,X,ID) order graph.Graph.Neighbors already uses.
+// (Z,Y,X,ID) order graph.Graph.Neighbors already uses.
 func sortedCells(g *graph.Graph, region map[graph.VertexID]bool) []graph.VertexID {
 	cells := make([]graph.VertexID, 0, len(region))
 	for v := range region {
@@ -124,13 +124,7 @@ func sortedCells(g *graph.Graph, region map[graph.VertexID]bool) []graph.VertexI
 	sort.Slice(cells, func(i, j int) bool {
 		vi, _ := g.Vertex(cells[i])
 		vj, _ := g.Vertex(cells[j])
-		if vi.Y != vj.Y {
-			return vi.Y < vj.Y
-		}
-		if vi.X != vj.X {
-			return vi.X < vj.X
-		}
-		return cells[i] < cells[j]
+		return vi.Less(vj)
 	})
 	return cells
 }

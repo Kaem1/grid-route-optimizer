@@ -27,6 +27,12 @@ func NewRegistry(algorithms ...Algorithm) *Registry {
 	return r
 }
 
+// NewDefaultRegistry returns the algorithms exposed by the backend and the
+// standalone scenario runner.
+func NewDefaultRegistry() *Registry {
+	return NewRegistry(WeightedVoronoi{}, DARPArea{}, STCBalancedCuts{}, TreeLNS{}, MinMaxTSP{}, AssignmentLNS{}, LSMCPP{}, LSMCPPOverlap{})
+}
+
 // Get looks up an algorithm by name.
 func (r *Registry) Get(name string) (Algorithm, bool) {
 	a, ok := r.algorithms[name]

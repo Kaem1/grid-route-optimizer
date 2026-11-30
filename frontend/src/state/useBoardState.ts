@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { edgeTouchesVertex } from "../graph/grid";
+import type { SavedBoard } from "./boardStorage";
 
 // UI-facing board state: which cells belong to the board and where walls are.
 // This is interaction state, not the domain graph model owned by the backend
@@ -15,6 +16,7 @@ export interface BoardState {
   setWallActive: (key: string, a: string, b: string, active: boolean) => void;
   setStartPointActive: (id: string, active: boolean) => void;
   resize: (cols: number, rows: number) => void;
+  load: (board: SavedBoard) => void;
 }
 
 const MIN_SIZE = 2;
@@ -99,6 +101,14 @@ export function useBoardState(initialCols: number, initialRows: number): BoardSt
     setStartPoints(new Set());
   }, []);
 
+  const load = useCallback((board: SavedBoard) => {
+    setCols(board.cols);
+    setRows(board.rows);
+    setActiveVertices(new Set(board.activeVertices));
+    setWalls(new Set(board.walls));
+    setStartPoints(new Set(board.startPoints));
+  }, []);
+
   return {
     cols,
     rows,
@@ -109,5 +119,6 @@ export function useBoardState(initialCols: number, initialRows: number): BoardSt
     setWallActive,
     setStartPointActive,
     resize,
+    load,
   };
 }

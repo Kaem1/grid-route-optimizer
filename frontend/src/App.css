@@ -58,13 +58,22 @@
   gap: 8px;
 }
 
-.side-panel input[type="number"] {
-  width: 70px;
+.side-panel input[type="number"],
+.side-panel input[type="text"] {
   background: #1b1e26;
   border: 1px solid #333844;
   color: inherit;
   border-radius: 4px;
   padding: 4px 6px;
+}
+
+.side-panel input[type="number"] {
+  width: 70px;
+}
+
+.side-panel input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .side-panel select {
@@ -146,6 +155,48 @@ select:disabled {
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
+}
+
+.side-panel label.view-switch {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.view-switch input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: #333844;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.view-switch input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e5e7eb;
+  transition: transform 0.15s;
+}
+
+.view-switch input[type="checkbox"]:checked {
+  background: #2f6fed;
+}
+
+.view-switch input[type="checkbox"]:checked::after {
+  transform: translateX(18px);
+}
+
+.view-switch input[type="checkbox"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .tool-buttons {

@@ -1,5 +1,16 @@
 # React + TypeScript + Vite
 
+## Zapisywanie plansz i symulacja
+
+W menu można zapisać planszę pod wybraną nazwą, wczytać ją lub usunąć.
+Zapisywane są wymiary, aktywne kratki, ściany i punkty startowe.
+Plansze są przechowywane w bazie IndexedDB lokalnie w przeglądarce,
+osobno dla każdej przeglądarki i adresu aplikacji. Wyczyszczenie danych
+witryny usuwa również zapisane plansze. Nazwy plansz muszą być unikalne.
+
+Podczas symulacji przycisk „Przejdź do końca” zatrzymuje odtwarzanie
+i pokazuje ostatni krok wraz ze śladem; nadal można cofać się krok po kroku.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

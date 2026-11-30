@@ -26,6 +26,7 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/algorithms", s.handleAlgorithms)
+	mux.HandleFunc("/api/boards/random", s.handleRandomBoard)
 	mux.HandleFunc("/api/simulate", s.handleSimulate)
 	return mux
 }
@@ -84,6 +85,38 @@ func (s *Server) handleAlgorithms(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, AlgorithmsResponse{Algorithms: s.simulation.AlgorithmNames()})
 }
 
+func (s *Server) handleRandomBoard(w http.ResponseWriter, r *http.Request) {
+	s.withCORS(w)
+	if s.preflight(w, r) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		s.writeError(w, http.StatusMethodNotAllowed, "only POST is supported")
+		return
+	}
+
+	var req RandomBoardRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	spec, startPoints, err := grid.GenerateRandomBoard(req.Size)
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.writeJSON(w, http.StatusOK, RandomBoardResponse{
+		Grid: GridDTO{
+			Cols:           spec.Cols,
+			Rows:           spec.Rows,
+			ActiveVertices: spec.ActiveVertices,
+			Walls:          spec.Walls,
+		},
+		StartPoints: startPoints,
+	})
+}
+
 func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 	s.withCORS(w)
 	if s.preflight(w, r) {
@@ -101,8 +134,10 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	spec := grid.GridSpec{
+		Dimensions:     req.Grid.Dimensions,
 		Cols:           req.Grid.Cols,
 		Rows:           req.Grid.Rows,
+		Depth:          req.Grid.Depth,
 		ActiveVertices: req.Grid.ActiveVertices,
 		Walls:          req.Grid.Walls,
 	}

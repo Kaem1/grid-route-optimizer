@@ -40,3 +40,17 @@ go run .\cmd\algorithm-tests -random-size 24
 Wyniki planszy losowej pojawią się w CSV pod nazwą `random-n`.
 Liczba losowych punktów startowych wynosi `ceil(n/5)` (np. jeden dla 5×5
 i dwa dla 10×10).
+
+Tryb `experiment` wykonuje jeden pomiar i zwraca JSON z seedem, rozmiarem
+planszy, metrykami, liczbą pól odwiedzonych przez co najmniej dwa roboty
+oraz czasem samego `Solve`. Przed zapisem rozwiązanie jest walidowane.
+Przykłady:
+
+```powershell
+go run .\cmd\algorithm-tests experiment -board corridor-double-room -seed 1 -return -algorithm ls-mcpp-overlap
+go run .\cmd\algorithm-tests experiment -size 50 -seed 1 -algorithm ls-mcpp
+```
+
+W trybie losowym seed określa zarówno planszę, jak i algorytm. Domyślne
+ustawienia obu algorytmów ograniczają czas ich pętli wyszukiwania, ale nie
+cały czas `Solve`. Overlap uruchamia również bazowy LS-MCPP.

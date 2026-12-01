@@ -31,9 +31,8 @@ const (
 // Name identifies this algorithm for the API/registry.
 func (LSMCPP) Name() string { return "ls-mcpp" }
 
-// Solve builds an initial connected partition, improves it with LNS (cheap
-// spanning-tree walks as the cost model inside the loop) and routes the
-// best partition found with RouteRegion.
+// Solve builds an initial connected partition, improves it with LNS and
+// routes the best partition found with RouteRegion.
 func (a LSMCPP) Solve(problem Problem) (Solution, error) {
 	if err := validateProblem(problem); err != nil {
 		return Solution{}, err
@@ -54,11 +53,11 @@ func (a LSMCPP) Solve(problem Problem) (Solution, error) {
 	regions := initialPartition(g, starts)
 	costs := make([]int, len(starts))
 	for i, start := range starts {
-		walk, err := WalkRegion(g, regions[i], start, problem.ReturnToStart)
+		cost, err := lsmcppRegionCost(g, regions[i], start, problem.ReturnToStart)
 		if err != nil {
 			return Solution{}, fmt.Errorf("agent %d: %w", i, err)
 		}
-		costs[i] = len(walk) - 1
+		costs[i] = cost
 	}
 
 	regions = a.improve(problem, regions, costs)
@@ -75,6 +74,20 @@ func (a LSMCPP) Solve(problem Problem) (Solution, error) {
 		return Solution{}, fmt.Errorf("ls-mcpp produced an invalid solution: %w", err)
 	}
 	return solution, nil
+}
+
+func lsmcppRegionCost(g *graph.Graph, region map[graph.VertexID]bool, start graph.VertexID, returnToStart bool) (int, error) {
+	var walk []graph.VertexID
+	var err error
+	if returnToStart {
+		walk, err = RouteRegion(g, region, start, true)
+	} else {
+		walk, err = WalkRegion(g, region, start, false)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return len(walk) - 1, nil
 }
 
 // ValidatePartition checks that regions are pairwise disjoint, cover every
@@ -283,12 +296,12 @@ func (a LSMCPP) improve(problem Problem, initial []map[graph.VertexID]bool, init
 		newCosts := append([]int(nil), costs...)
 		valid := true
 		for i, region := range changed {
-			walk, err := WalkRegion(g, region, starts[i], problem.ReturnToStart)
+			cost, err := lsmcppRegionCost(g, region, starts[i], problem.ReturnToStart)
 			if err != nil {
 				valid = false
 				break
 			}
-			newCosts[i] = len(walk) - 1
+			newCosts[i] = cost
 		}
 		if !valid {
 			continue

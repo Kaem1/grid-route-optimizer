@@ -1,2 +1,5 @@
 .github/*
 *.txt
+test_results/
+!/ls-mcpp.txt
+!/ls-mcpp-overlap.txt

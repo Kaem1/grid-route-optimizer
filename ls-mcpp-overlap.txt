@@ -1,0 +1,115 @@
+LS-MCPP-OVERLAP — opis aktualnej implementacji
+
+1. Dane, weryfikacja i punkt odniesienia
+   1.1. Wejście stanowią graf, punkty startowe, opcjonalny powrót do startu
+        oraz seed. Wszystkie starty muszą należeć do grafu i być różne,
+        a każde pole musi być osiągalne z co najmniej jednego startu.
+   1.2. Oblicz BFS z każdego startu, aby podczas naprawy sprawdzać
+        osiągalność celów. Następnie uruchom zwykły LS-MCPP z tymi samymi
+        danymi i limitami; jego wynik zachowaj jako punkt odniesienia.
+        W trybie powrotu LS-MCPP ocenia podziały kosztami tras RouteRegion
+        (z fallbackiem do obchodu drzewa dla regionów o najwyżej dwóch albo
+        ponad 2000 polach), a nie samą liczbą pól w regionach.
+        Wspólna wyszukiwarka tras przechowuje posortowane listy sąsiadów,
+        przypina drzewa BFS ze startów i buforuje pozostałe pełne drzewa
+        LRU. Rozmiar bufora ogranicza budżet 250 000 wierzchołków i limit
+        64 drzew; często używane źródła są promowane do pełnego BFS.
+
+2. Cele, trasy i ocena
+   2.1. Zamiast rozłącznych, spójnych regionów używaj zbiorów celów.
+        Nie muszą być spójne ani zawierać startu i mogą się pokrywać.
+        Robot porusza się po całym grafie, także po polach innych robotów.
+   2.2. Trasę dla zbioru celów buduj zachłannie: z bieżącego pola znajdź
+        BFS najbliższy nieodwiedzony cel i dołącz najkrótszą ścieżkę.
+        Cele napotkane po drodze są odwiedzone. Jeśli wymagany jest powrót,
+        dołącz najkrótszą ścieżkę do startu. Niedostępny cel powoduje błąd.
+        Kolejność sąsiadów BFS jest deterministyczna: Z, Y, X, identyfikator.
+   2.3. Rozwiązania porównuj leksykograficznie według makespanu, następnie
+        sumy długości tras, a w dalszej kolejności liczby współdzielonych pól.
+        Ta ostatnia liczba sumuje dla każdego pola liczbę odwiedzających je
+        tras pomniejszoną o jeden, minimum zero. Wielokrotne odwiedzenie pola
+        przez jedną trasę nie zwiększa liczby współdzielonych pól.
+
+3. Rozwiązania początkowe
+   3.1. Zbuduj zbiory celów za pomocą wieloźródłowego BFS od startów
+        robotów, a następnie wyznacz rzeczywiste trasy według punktu 2.2.
+   3.2. Dla 2–8 robotów spróbuj także podziału grafu opartego na odległości
+        grafowej. Pierwsze ziarno to pole najbardziej oddalone od pierwszego
+        pola w deterministycznej kolejności; każde kolejne jest najbardziej
+        oddalone od najbliższego już wybranego ziarna. Wieloźródłowy BFS od
+        ziaren tworzy obszary. Jeśli nie pokrywają całego grafu, pomiń próbę.
+   3.3. Oblicz trasy każdego robota do celów każdego obszaru, zaczynając od
+        przypisania według kolejności. Zamieniaj pary obszarów między
+        robotami, dopóki kryteria z punktu 2.3 się poprawiają. Jeżeli ten
+        kandydat jest lepszy od podziału od startów, użyj go do dalszego LNS.
+        W przeciwnym razie użyj podziału od startów.
+
+4. Iteracje LNS
+   4.1. Wybierz najdłuższą trasę, losując przy remisie. Jeżeli jej zbiór
+        celów jest pusty, pomiń iterację.
+   4.2. Wylosuj cel i rozwijaj spójny fragment BFS przez cele tego robota,
+        mieszając kolejność sąsiadów. Wybierz jedną z trzech skal maksymalnego
+        rozmiaru: do 6, do max(6, floor(sqrt(liczba celów))) albo do
+        max(6, floor(liczba celów / 3)). Limit uwzględnia liczbę celów minus
+        jeden, a sam rozmiar jest losowany od 1 do tego limitu. Dla jednego
+        celu rozmiar wynosi 1. Fragment może zawierać start.
+   4.3. Usuń fragment z kopii zbioru dawcy i przelicz jego trasę. Pozostałe
+        cele nie muszą tworzyć spójnego obszaru.
+   4.4. Dla każdego usuniętego celu rozważ kolejno wszystkich robotów, którzy
+        mogą go osiągnąć. Jeśli trasa kandydata już go odwiedza, zachowaj
+        ją; w przeciwnym razie dodaj cel i przelicz trasę według punktu 2.2.
+        Aby przyspieszyć ocenę, zbuduj dla bieżącej trasy plan segmentów BFS:
+        porównuj kolejność odkrycia kandydata z następnym już przypisanym
+        celem. Gdy nowy cel zmieni trasę, zachowaj niezmieniony prefiks i
+        przelicz tylko dalszą część. Wyszukiwanie segmentu kończy się po
+        odkryciu następnego celu; zachowuje ono tę samą kolejność sąsiadów
+        i rozstrzyganie remisów co pełny BFS. Jeśli trasa nie zgadza się
+        z planem (np. jest niekanoniczna), użyj pełnego przeliczenia.
+        Wybierz najlepszego robota według punktu 2.3; pełny remis rozstrzyga
+        kolejność robotów. Kolejny cel oceniaj po uwzględnieniu tej decyzji
+        i zaktualizowanym planie jego trasy.
+   4.5. Zaakceptuj naprawiony przydział, jeśli nie jest gorszy od bieżącego
+        według punktu 2.3. Iteracje kończą się po osiągnięciu limitu czasu
+        lub iteracji; przy jednym robocie są pomijane.
+
+5. Przekazywanie i upraszczanie
+   5.1. Do upływu limitu czasu rozważaj przekazanie pojedynczego celu
+        robotowi, którego trasa już go odwiedza. Po usunięciu celu przelicz
+        trasę dawcy i zaakceptuj przekazanie, jeśli wynik nie jest gorszy.
+   5.2. Niezależnie od limitu czasu spróbuj usunąć jednocześnie wszystkie
+        cele robota odwiedzane przez inne trasy. Przelicz trasę i przyjmij
+        zmianę tylko przy ścisłej poprawie; usunięte cele przekaż robotom,
+        których trasy je odwiedzają.
+   5.3. Usuń fragmenty tras między powtórzeniami tego samego pola, jeśli po
+        ich usunięciu wszystkie pola nadal są pokryte. Bez wymogu powrotu
+        usuwaj też zbędne końcówki. Start oraz wymagany powrót pozostają.
+   5.4. Dla każdej trasy odtwórz kolejność jej celów i dołącz brakujące cele
+        w kolejności pól grafu. Dla maksymalnie 512 celów próbuj do 100
+        poprawiających ruchów 2-opt w metryce odległości grafowych. Rozwiń
+        kolejność najkrótszymi ścieżkami, pomijając cele odwiedzone po drodze.
+        Powyżej 512 celów zachowaj trasę bez tego kroku.
+
+6. Wybór i końcowa poprawa tras
+   6.1. Sprawdź poprawność rozwiązania overlap. Porównaj je z zachowanym
+        wynikiem LS-MCPP według punktu 2.3 i wybierz lepsze; w pełnym remisie
+        wybierany jest wynik LS-MCPP.
+   6.2. Dla każdej wybranej trasy obejmującej maksymalnie 512 różnych pól
+        wyznacz dodatkową trasę przez zbiór wszystkich pól odwiedzonych przez
+        tę trasę za pomocą RouteRegion. Zbiór jest spójny, bo pochodzi z
+        poprawnej trasy. RouteRegion używa m.in. 2-opt, Or-opt i perturbacji.
+        Zachowaj nową trasę tylko wtedy, gdy ściśle poprawia kryteria z
+        punktu 2.3 dla całego rozwiązania. Tym samym nie utraci żadnego
+        wcześniej odwiedzanego pola ani nie pogorszy wybranego rozwiązania.
+   6.3. Oblicz metryki i sprawdź starty, kroki, długości, wymagany powrót
+        oraz pokrycie wszystkich osiągalnych pól. Nie wymaga się rozłącznych
+        tras ani spójnych zbiorów celów. Błędy są zwracane wywołującemu.
+
+7. Ograniczenia
+   Algorytm jest heurystyczny; nie gwarantuje optimum ani unikania kolizji
+   czasowych. Domyślne limity LNS to 2 sekundy oraz 20 iteracji na pole,
+   ograniczone do 500–20000. Referencyjny LS-MCPP wykonuje się wcześniej
+   z przekazanymi limitami; zegar pętli LNS overlap startuje dopiero po
+   wyznaczeniu rozwiązań początkowych. Przygotowanie, pojedyncza iteracja,
+   przekazywanie celów i końcowe poprawianie tras mogą więc wykraczać poza
+   limit czasu LNS. Ustalony seed zapewnia powtarzalność tylko wtedy, gdy
+   limit czasu nie przerywa przeszukiwania w różnych iteracjach.

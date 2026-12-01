@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"testing"
@@ -13,6 +14,45 @@ import (
 	"grid-route-optimizer/internal/optimization"
 	"grid-route-optimizer/internal/routes"
 )
+
+func TestExperimentRecordsSeedAndValidatedResult(t *testing.T) {
+	var out bytes.Buffer
+	if err := run(&out, []string{"experiment", "-size", "5", "-seed", "7", "-return", "-algorithm", "ls-mcpp"}); err != nil {
+		t.Fatal(err)
+	}
+	var result experimentResult
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Board != "random-5" || result.Seed != 7 || !result.Return ||
+		result.Algorithm != "ls-mcpp" || result.Robots != 1 || result.Seconds <= 0 ||
+		result.Makespan <= 0 || result.Shared != 0 {
+		t.Fatalf("unexpected experiment result: %+v", result)
+	}
+}
+
+func TestExperimentRejectsInvalidSelection(t *testing.T) {
+	for _, args := range [][]string{
+		{"experiment", "-algorithm", "ls-mcpp"},
+		{"experiment", "-board", "rectangle", "-size", "5", "-algorithm", "ls-mcpp"},
+		{"experiment", "-board", "missing", "-algorithm", "ls-mcpp"},
+	} {
+		if err := run(&bytes.Buffer{}, args); err == nil {
+			t.Fatalf("expected error for %v", args)
+		}
+	}
+}
+
+func TestCountSharedVerticesCountsRobotsNotVisits(t *testing.T) {
+	walks := []routes.Route{
+		{Vertices: []graph.VertexID{"a", "a", "b", "c"}},
+		{Vertices: []graph.VertexID{"b", "b", "c", "d"}},
+		{Vertices: []graph.VertexID{"c"}},
+	}
+	if got := countSharedVertices(walks); got != 2 {
+		t.Fatalf("got %d shared vertices, want 2", got)
+	}
+}
 
 func TestCommandRunsEveryBoardWithBothAlgorithms(t *testing.T) {
 	boards, err := loadBoards()

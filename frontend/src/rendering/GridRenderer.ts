@@ -9,24 +9,25 @@ const MIN_SCALE = 0.2;
 const MAX_SCALE = 4;
 const WALL_THICKNESS = CELL_SIZE * 0.34;
 
-const COLOR_GRID_LINE = 0x333333;
-const COLOR_CELL_ACTIVE = 0xced3da;
-const COLOR_WALL = 0x585d66;
-const COLOR_HOVER = 0xffffff;
-const COLOR_START = 0xffd23f;
+const COLOR_GRID_LINE = 0x64748b;
+const COLOR_CELL_ACTIVE = 0xbfdbfe;
+const COLOR_WALL = 0x334155;
+const COLOR_HOVER = 0x2563eb;
+const COLOR_START = 0xfbbf24;
+const COLOR_START_OUTLINE = 0x92400e;
 const START_RADIUS = CELL_SIZE * 0.3;
 
 // How strongly a cell's visited-overlay color intensifies with repeat visits
 // (by the same or different agents), capped so it never fully hides the grid.
-const VISIT_BASE_ALPHA = 0.28;
+const VISIT_BASE_ALPHA = 0.4;
 const VISIT_ALPHA_STEP = 0.14;
 const VISIT_MAX_ALPHA = 0.85;
 
 const TRAIL_WIDTH = CELL_SIZE * 0.06;
-const TRAIL_ALPHA = 0.45;
+const TRAIL_ALPHA = 0.85;
 
 const AGENT_RADIUS = CELL_SIZE * 0.2;
-const AGENT_STROKE_COLOR = 0x1a1a1a;
+const AGENT_STROKE_COLOR = 0x0f172a;
 
 export type EditTool = "select" | "start";
 
@@ -141,7 +142,7 @@ export class GridRenderer {
 
   async init(): Promise<void> {
     await this.app.init({
-      background: 0x000000,
+      background: 0xffffff,
       resizeTo: this.container,
       antialias: true,
       resolution: window.devicePixelRatio || 1,
@@ -151,8 +152,8 @@ export class GridRenderer {
     this.container.appendChild(this.app.canvas);
 
     this.world.addChild(
-      this.gridLayer,
       this.cellsLayer,
+      this.gridLayer,
       this.visitLayer,
       this.wallsLayer,
       this.trailLayer,
@@ -455,8 +456,8 @@ export class GridRenderer {
   }
 
   private draw(): void {
-    this.drawGrid();
     this.drawCells();
+    this.drawGrid();
     this.drawVisited();
     this.drawWalls();
     this.drawTrail();
@@ -466,18 +467,13 @@ export class GridRenderer {
   }
 
   private drawGrid(): void {
-    const { cols, rows } = this.snapshot;
     this.gridLayer.clear();
-    if (cols === 0 || rows === 0) return;
+    const { activeVertices } = this.snapshot;
+    if (activeVertices.size === 0) return;
 
-    const width = cols * CELL_SIZE;
-    const height = rows * CELL_SIZE;
-
-    for (let x = 0; x <= cols; x++) {
-      this.gridLayer.moveTo(x * CELL_SIZE, 0).lineTo(x * CELL_SIZE, height);
-    }
-    for (let y = 0; y <= rows; y++) {
-      this.gridLayer.moveTo(0, y * CELL_SIZE).lineTo(width, y * CELL_SIZE);
+    for (const id of activeVertices) {
+      const [x, y] = parseVertexId(id);
+      this.gridLayer.rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
     }
     this.gridLayer.stroke({ width: 1, color: COLOR_GRID_LINE });
   }
@@ -491,7 +487,7 @@ export class GridRenderer {
       const [x, y] = parseVertexId(id);
       this.cellsLayer.rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
     }
-    this.cellsLayer.fill({ color: COLOR_CELL_ACTIVE, alpha: 0.55 });
+    this.cellsLayer.fill({ color: COLOR_CELL_ACTIVE });
   }
 
   private drawWalls(): void {
@@ -516,9 +512,11 @@ export class GridRenderer {
       const [x, y] = parseVertexId(id);
       const cx = x * CELL_SIZE + CELL_SIZE / 2;
       const cy = y * CELL_SIZE + CELL_SIZE / 2;
-      this.startLayer.circle(cx, cy, START_RADIUS);
+      this.startLayer
+        .circle(cx, cy, START_RADIUS)
+        .fill({ color: COLOR_START })
+        .stroke({ width: 2, color: COLOR_START_OUTLINE });
     }
-    this.startLayer.fill({ color: COLOR_START });
   }
 
   // Cumulative "heatmap" of every cell any agent has stepped on so far: color
@@ -596,10 +594,10 @@ export class GridRenderer {
 
     if (hit.kind === "vertex") {
       const [x, y] = parseVertexId(hit.id);
-      this.hoverLayer.rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE).fill({ color: COLOR_HOVER, alpha: 0.12 });
+      this.hoverLayer.rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE).fill({ color: COLOR_HOVER, alpha: 0.16 });
     } else if (hit.kind === "edge") {
       const rect = edgeRect(hit.a, hit.b, WALL_THICKNESS);
-      this.hoverLayer.rect(rect.x, rect.y, rect.w, rect.h).fill({ color: COLOR_HOVER, alpha: 0.25 });
+      this.hoverLayer.rect(rect.x, rect.y, rect.w, rect.h).fill({ color: COLOR_HOVER, alpha: 0.3 });
     }
   }
 }

@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: #000;
+  background: #fff;
   color: #e5e7eb;
 }
 
@@ -237,16 +237,17 @@ select:disabled {
 }
 
 .swatch-active {
-  background: rgba(206, 211, 218, 0.55);
-  border: 1px solid #ced3da;
+  background: #bfdbfe;
+  border: 1px solid #64748b;
 }
 
 .swatch-wall {
-  background: #585d66;
+  background: #334155;
 }
 
 .swatch-start {
-  background: #ffd23f;
+  background: #fbbf24;
+  border: 1px solid #92400e;
   border-radius: 50%;
 }
 
@@ -254,6 +255,7 @@ select:disabled {
   flex: 1;
   min-width: 0;
   position: relative;
+  background: #fff;
 }
 
 .grid-canvas {

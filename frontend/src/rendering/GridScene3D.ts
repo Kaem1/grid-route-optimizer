@@ -21,9 +21,9 @@ export interface Board3DDimensions {
 }
 
 const CELL_SIZE = 1;
-const BACKGROUND_COLOR = 0x000000;
-const OUTLINE_COLOR = 0x4a90ff;
-const FLOOR_GRID_COLOR = 0x333844;
+const BACKGROUND_COLOR = 0xffffff;
+const OUTLINE_COLOR = 0x2563eb;
+const FLOOR_GRID_COLOR = 0x64748b;
 const ZOOM_FACTOR = 1.25;
 
 // Three.js counterpart of GridRenderer: owns the WebGL renderer, camera, orbit

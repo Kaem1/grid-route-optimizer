@@ -21,6 +21,9 @@ func main() {
 }
 
 func run(out io.Writer, args []string) error {
+	if len(args) > 0 && args[0] == "experiment" {
+		return runExperiment(out, args[1:])
+	}
 	randomSize := 0
 	if len(args) != 0 {
 		if len(args) != 2 || args[0] != "-random-size" {

@@ -2,8 +2,8 @@
 // overlapping visit colors on the board. Pure math, no rendering deps.
 
 const GOLDEN_ANGLE = 137.508;
-const AGENT_SATURATION = 55;
-const AGENT_LIGHTNESS = 62;
+const AGENT_SATURATION = 72;
+const AGENT_LIGHTNESS = 48;
 
 // Spreads agent hues using the golden angle from a random starting offset:
 // looks "randomized" per run while keeping consecutive agents visually

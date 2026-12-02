@@ -32,6 +32,7 @@ export interface SimulationState {
   stop: () => void;
   stepForward: () => void;
   stepBackward: () => void;
+  skipToStart: () => void;
   skipToEnd: () => void;
   togglePlay: () => void;
   setSpeed: (speed: number) => void;
@@ -64,7 +65,7 @@ interface Runtime {
 
 const EMPTY_SNAPSHOT: SimulationSnapshot = { visited: new Map(), trail: [], agents: [] };
 const MIN_SPEED = 1;
-const MAX_SPEED = 10;
+const MAX_SPEED = 50;
 const DEFAULT_SPEED = 3;
 
 // Precomputes, for every step, which agents actually move and to where.
@@ -202,6 +203,19 @@ export function useSimulation(): SimulationState {
     setStep(stepRef.current);
   }, []);
 
+  const skipToStart = useCallback(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+
+    setIsPlaying(false);
+    runtime.visitCounts.clear();
+    runtime.visitColorSum.clear();
+    runtime.trail = [];
+    applyStepEvents(runtime, 0, 1);
+    stepRef.current = 0;
+    setStep(0);
+  }, []);
+
   const skipToEnd = useCallback(() => {
     const runtime = runtimeRef.current;
     if (!runtime) return;
@@ -270,6 +284,7 @@ export function useSimulation(): SimulationState {
     stop,
     stepForward,
     stepBackward,
+    skipToStart,
     skipToEnd,
     togglePlay,
     setSpeed,

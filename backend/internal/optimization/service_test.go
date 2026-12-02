@@ -8,7 +8,7 @@ import (
 )
 
 func newService() *optimization.Service {
-	registry := optimization.NewRegistry(optimization.VoronoiTree{})
+	registry := optimization.NewRegistry(optimization.LSMCPP{})
 	return optimization.NewService(registry)
 }
 
@@ -19,7 +19,7 @@ func TestServiceSimulateHappyPath(t *testing.T) {
 		ActiveVertices: []string{"0,0", "1,0"},
 	}
 
-	solution, err := newService().Simulate(spec, []string{"0,0"}, "voronoi-tree", false)
+	solution, err := newService().Simulate(spec, []string{"0,0"}, "ls-mcpp", false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestServiceSimulateRejectsUnknownAlgorithm(t *testing.T) {
 
 func TestServiceSimulateRejectsStartPointOutsideBoard(t *testing.T) {
 	spec := grid.GridSpec{Cols: 2, Rows: 1, ActiveVertices: []string{"0,0"}}
-	_, err := newService().Simulate(spec, []string{"1,0"}, "voronoi-tree", false)
+	_, err := newService().Simulate(spec, []string{"1,0"}, "ls-mcpp", false)
 	if err == nil {
 		t.Fatal("expected an error for a start point that is not an active cell")
 	}
@@ -46,7 +46,7 @@ func TestServiceSimulateRejectsStartPointOutsideBoard(t *testing.T) {
 
 func TestServiceSimulateRejectsEmptyStartPoints(t *testing.T) {
 	spec := grid.GridSpec{Cols: 1, Rows: 1, ActiveVertices: []string{"0,0"}}
-	_, err := newService().Simulate(spec, nil, "voronoi-tree", false)
+	_, err := newService().Simulate(spec, nil, "ls-mcpp", false)
 	if err == nil {
 		t.Fatal("expected an error when no start points are provided")
 	}

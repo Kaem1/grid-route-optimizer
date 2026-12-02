@@ -30,7 +30,7 @@ func NewRegistry(algorithms ...Algorithm) *Registry {
 // NewDefaultRegistry returns the algorithms exposed by the backend and the
 // standalone scenario runner.
 func NewDefaultRegistry() *Registry {
-	return NewRegistry(WeightedVoronoi{}, DARPArea{}, STCBalancedCuts{}, TreeLNS{}, MinMaxTSP{}, AssignmentLNS{}, LSMCPP{}, LSMCPPOverlap{})
+	return NewRegistry(STCBalancedCuts{}, LSMCPP{}, LSMCPPOverlap{})
 }
 
 // Get looks up an algorithm by name.

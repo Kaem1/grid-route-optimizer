@@ -25,7 +25,7 @@ func (STCBalancedCuts) Solve(problem Problem) (Solution, error) {
 	g := problem.Graph
 	blocks := make(map[stcBlock][4]graph.VertexID)
 	for _, v := range g.Vertices() {
-		if v.Z != 0 || v.X < 0 || v.Y < 0 {
+		if v.X < 0 || v.Y < 0 {
 			return Solution{}, fmt.Errorf("%w: requires nonnegative 2D coordinates", ErrUnsupportedSTC)
 		}
 		key := stcBlock{v.X / 2, v.Y / 2}

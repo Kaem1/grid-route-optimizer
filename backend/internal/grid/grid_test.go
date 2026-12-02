@@ -65,6 +65,18 @@ func TestBuildRejectsNonPositiveDimensions(t *testing.T) {
 	}
 }
 
+func TestBuildRejectsUnsupportedCoordinates(t *testing.T) {
+	for _, spec := range []grid.GridSpec{
+		{Dimensions: 3, Cols: 2, Rows: 2, ActiveVertices: []string{"0,0"}},
+		{Cols: 2, Rows: 2, Depth: 2, ActiveVertices: []string{"0,0"}},
+		{Cols: 2, Rows: 2, ActiveVertices: []string{"0,0,0"}},
+	} {
+		if _, err := grid.Build(spec); err == nil {
+			t.Fatalf("expected unsupported grid to be rejected: %+v", spec)
+		}
+	}
+}
+
 func TestBuildRejectsOutOfBoundsVertex(t *testing.T) {
 	_, err := grid.Build(grid.GridSpec{
 		Cols:           2,

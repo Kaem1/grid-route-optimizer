@@ -1,43 +1,20 @@
-# React + TypeScript + Vite
+# Grid Route Optimizer
 
-## Zapisywanie plansz i symulacja
+Uruchom serwer z katalogu `backend` poleceniem `go run ./cmd/server`,
+a następnie frontend z katalogu `frontend` poleceniem `npm run dev`.
+Aplikacja korzysta z serwera pod adresem `http://localhost:8080`.
 
-W menu można zapisać planszę pod wybraną nazwą, wczytać ją lub usunąć.
-Zapisywane są wymiary, aktywne kratki, ściany i punkty startowe.
-Plansze są przechowywane w bazie IndexedDB lokalnie w przeglądarce,
-osobno dla każdej przeglądarki i adresu aplikacji. Wyczyszczenie danych
-witryny usuwa również zapisane plansze. Nazwy plansz muszą być unikalne.
+W zakładce „Plansza” można wygenerować lub edytować planszę i zapisać ją
+w przeglądarce. Zmiana rozmiaru zachowuje pola, ściany i punkty startowe
+znajdujące się w nowych granicach; elementy poza nimi są usuwane.
+Zapisane plansze są dostępne lokalnie dla danej przeglądarki i adresu.
 
-Podczas symulacji przycisk „Przejdź do końca” zatrzymuje odtwarzanie
-i pokazuje ostatni krok wraz ze śladem; nadal można cofać się krok po kroku.
+Zakładka „Obliczenia” umożliwia uruchomienie symulacji dla ls-mcpp,
+ls-mcpp-overlap lub stc-balanced-cuts. STC obsługuje tylko odpowiednie
+plansze z pełnymi blokami 2 × 2; dla pozostałych serwer zwraca błąd.
+Porównanie uruchamia kolejno oba algorytmy LS-MCPP na tej samej planszy
+i z tym samym ustawieniem powrotu do startu. Tabela pokazuje czas żądania
+(łącznie z komunikacją), makespan, sumę długości oraz pozostałe metryki.
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Symulację można odtwarzać z szybkością do 50 kroków/s, cofać krok po kroku
+albo przejść bezpośrednio do początku lub końca.

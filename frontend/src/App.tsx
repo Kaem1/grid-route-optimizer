@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
-import { generateRandomBoard, getAlgorithms, runSimulation } from "./api/simulationApi";
+import { generateRandomBoard, getAlgorithms, runSimulation, type MetricsDTO } from "./api/simulationApi";
 import { GridCanvas, type GridCanvasHandle } from "./components/GridCanvas";
-import { GridCanvas3D } from "./components/GridCanvas3D";
 import type { EditTool } from "./rendering/GridRenderer";
 import { deleteBoard, listBoards, saveBoard, type SavedBoard } from "./state/boardStorage";
 import { useBoardState } from "./state/useBoardState";
@@ -10,77 +9,91 @@ import { useSimulation } from "./state/useSimulation";
 
 const DEFAULT_COLS = 24;
 const DEFAULT_ROWS = 16;
-const DEFAULT_DEPTH = 8;
-
+const COMPARED_ALGORITHMS = ["ls-mcpp", "ls-mcpp-overlap"] as const;
 type Mode = "menu" | "edit" | "simulation";
-type ViewMode = "2d" | "3d";
+type Comparison = { algorithm: string; elapsed: number; metrics: MetricsDTO };
+
+function ComparisonDialog({ results, onClose }: { results: Comparison[]; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} onClose={onClose} className="comparison-dialog" aria-labelledby="comparison-title">
+      <div className="dialog-heading">
+        <div><h2 id="comparison-title">Porównanie algorytmów</h2><p>Czas obejmuje obliczenia i komunikację z serwerem.</p></div>
+        <button onClick={() => ref.current?.close()} aria-label="Zamknij">✕</button>
+      </div>
+      <div className="table-scroll">
+        <table>
+          <thead><tr><th>Algorytm</th><th>Makespan</th><th>Czas</th><th>Suma długości</th><th>Trasy</th><th>Pokrycie</th><th>Dolne ograniczenie</th><th>Odstęp</th></tr></thead>
+          <tbody>{results.map(({ algorithm, elapsed, metrics }) => (
+            <tr key={algorithm}><th scope="row">{algorithm}</th><td>{metrics.makespan}</td><td>{(elapsed / 1000).toFixed(2)} s</td><td>{metrics.totalLength}</td><td>{metrics.numberOfRoutes}</td><td>{(metrics.coverageRatio * 100).toFixed(1)}% ({metrics.coveredVertices})</td><td>{metrics.lowerBound}</td><td>{(metrics.gap * 100).toFixed(1)}%</td></tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <div className="dialog-actions"><button className="primary-button" onClick={() => ref.current?.close()}>Zamknij</button></div>
+    </dialog>
+  );
+}
 
 function App() {
   const board = useBoardState(DEFAULT_COLS, DEFAULT_ROWS);
-  const loadBoard = board.load;
   const simulation = useSimulation();
   const canvasRef = useRef<GridCanvasHandle>(null);
-  const [backendStatus, setBackendStatus] = useState("Nie sprawdzono");
   const [mode, setMode] = useState<Mode>("menu");
-  const [viewMode, setViewMode] = useState<ViewMode>("2d");
+  const [tab, setTab] = useState<"board" | "run">("board");
+  const [draftCols, setDraftCols] = useState(DEFAULT_COLS);
+  const [draftRows, setDraftRows] = useState(DEFAULT_ROWS);
   const [randomBoardSize, setRandomBoardSize] = useState(DEFAULT_COLS);
-  const [isGeneratingBoard, setIsGeneratingBoard] = useState(false);
-  const [randomBoardError, setRandomBoardError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"generate" | "simulation" | "compare" | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [tool, setTool] = useState<EditTool>("select");
   const [algorithms, setAlgorithms] = useState<string[]>([]);
   const [selectedAlgorithm, setSelectedAlgorithm] = useState("");
+  const [algorithmError, setAlgorithmError] = useState<string | null>(null);
   const [returnToStart, setReturnToStart] = useState(false);
-  const [isStartingSimulation, setIsStartingSimulation] = useState(false);
-  const [simulationError, setSimulationError] = useState<string | null>(null);
+  const [comparison, setComparison] = useState<Comparison[] | null>(null);
   const [savedBoards, setSavedBoards] = useState<SavedBoard[]>([]);
   const [boardName, setBoardName] = useState("");
   const [selectedBoard, setSelectedBoard] = useState("");
   const [boardStorageError, setBoardStorageError] = useState<string | null>(null);
   const [boardStorageBusy, setBoardStorageBusy] = useState(true);
 
-  const snapshot = useMemo(
-    () => ({
-      cols: board.cols,
-      rows: board.rows,
-      activeVertices: board.activeVertices,
-      walls: board.walls,
-      startPoints: board.startPoints,
-    }),
-    [board.cols, board.rows, board.activeVertices, board.walls, board.startPoints],
-  );
+  const snapshot = useMemo(() => ({
+    cols: board.cols, rows: board.rows, activeVertices: board.activeVertices,
+    walls: board.walls, startPoints: board.startPoints,
+  }), [board.cols, board.rows, board.activeVertices, board.walls, board.startPoints]);
 
-  const dimensions3D = useMemo(
-    () => ({ cols: board.cols, rows: board.rows, depth: DEFAULT_DEPTH }),
-    [board.cols, board.rows],
-  );
-
-  useEffect(() => {
-    getAlgorithms()
-      .then((response) => {
-        setAlgorithms(response.algorithms);
-        setSelectedAlgorithm((current) => current || response.algorithms[0] || "");
-      })
-      .catch((error) => console.error("Failed to load algorithms", error));
+  const loadAlgorithms = useCallback(async () => {
+    try {
+      const response = await getAlgorithms();
+      setAlgorithmError(null);
+      setAlgorithms(response.algorithms);
+      setSelectedAlgorithm((current) => response.algorithms.includes(current) ? current : response.algorithms[0] || "");
+      if (response.algorithms.length === 0) setAlgorithmError("Serwer nie udostępnia żadnych algorytmów.");
+    } catch {
+      setAlgorithmError("Nie udało się pobrać algorytmów. Sprawdź połączenie z serwerem.");
+    }
   }, []);
 
+  // Loading is asynchronous; state updates occur after the server responds.
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react/set-state-in-effect
+  useEffect(() => { void loadAlgorithms(); }, [loadAlgorithms]);
   useEffect(() => {
-    listBoards()
-      .then(setSavedBoards)
+    listBoards().then(setSavedBoards)
       .catch(() => setBoardStorageError("Nie udało się odczytać zapisanych plansz z przeglądarki."))
       .finally(() => setBoardStorageBusy(false));
   }, []);
 
-  const handleSaveBoard = useCallback(async () => {
+  const handleSaveBoard = async () => {
     const name = boardName.trim();
     if (!name) return;
     setBoardStorageBusy(true);
     setBoardStorageError(null);
     const saved: SavedBoard = {
-      name,
-      cols: snapshot.cols,
-      rows: snapshot.rows,
-      activeVertices: Array.from(snapshot.activeVertices),
-      walls: Array.from(snapshot.walls),
+      name, cols: snapshot.cols, rows: snapshot.rows,
+      activeVertices: Array.from(snapshot.activeVertices), walls: Array.from(snapshot.walls),
       startPoints: Array.from(snapshot.startPoints),
     };
     try {
@@ -88,48 +101,21 @@ function App() {
       setSavedBoards((previous) => [...previous, saved].sort((a, b) => a.name.localeCompare(b.name)));
       setSelectedBoard(name);
       setBoardName("");
-    } catch (error) {
-      setBoardStorageError(
-        error instanceof DOMException && error.name === "ConstraintError"
-          ? "Plansza o tej nazwie już istnieje. Wybierz inną nazwę."
-          : "Nie udało się zapisać planszy w przeglądarce.",
-      );
-    } finally {
-      setBoardStorageBusy(false);
-    }
-  }, [boardName, snapshot]);
+    } catch (e) {
+      setBoardStorageError(e instanceof DOMException && e.name === "ConstraintError"
+        ? "Plansza o tej nazwie już istnieje. Wybierz inną nazwę."
+        : "Nie udało się zapisać planszy w przeglądarce.");
+    } finally { setBoardStorageBusy(false); }
+  };
 
-  const handleLoadBoard = useCallback(() => {
+  const handleLoadBoard = () => {
     const saved = savedBoards.find((item) => item.name === selectedBoard);
-    if (!saved) return;
-    if (!window.confirm("Wczytanie zastąpi bieżącą planszę. Kontynuować?")) return;
-    loadBoard(saved);
+    if (!saved || !window.confirm("Wczytanie zastąpi bieżącą planszę. Kontynuować?")) return;
+    board.load(saved);
     setBoardStorageError(null);
-  }, [savedBoards, selectedBoard, loadBoard]);
+  };
 
-  const handleGenerateRandomBoard = useCallback(async () => {
-    if (!Number.isInteger(randomBoardSize) || randomBoardSize < 2 || randomBoardSize > 300) return;
-    setIsGeneratingBoard(true);
-    setRandomBoardError(null);
-    try {
-      const generated = await generateRandomBoard(randomBoardSize);
-      loadBoard({
-        name: `random-${randomBoardSize}`,
-        cols: generated.grid.cols,
-        rows: generated.grid.rows,
-        activeVertices: generated.grid.activeVertices,
-        walls: generated.grid.walls,
-        startPoints: generated.startPoints,
-      });
-      setViewMode("2d");
-    } catch (error) {
-      setRandomBoardError(error instanceof Error ? error.message : "Nie udało się wygenerować planszy.");
-    } finally {
-      setIsGeneratingBoard(false);
-    }
-  }, [randomBoardSize, loadBoard]);
-
-  const handleDeleteBoard = useCallback(async () => {
+  const handleDeleteBoard = async () => {
     if (!selectedBoard || !window.confirm(`Usunąć zapisaną planszę „${selectedBoard}”?`)) return;
     setBoardStorageBusy(true);
     setBoardStorageError(null);
@@ -137,390 +123,163 @@ function App() {
       await deleteBoard(selectedBoard);
       setSavedBoards((previous) => previous.filter((item) => item.name !== selectedBoard));
       setSelectedBoard("");
-    } catch {
-      setBoardStorageError("Nie udało się usunąć zapisanej planszy.");
-    } finally {
-      setBoardStorageBusy(false);
-    }
-  }, [selectedBoard]);
+    } catch { setBoardStorageError("Nie udało się usunąć zapisanej planszy."); }
+    finally { setBoardStorageBusy(false); }
+  };
 
-  const exitEditMode = useCallback(() => {
-    setTool("select");
-    setMode("menu");
-  }, []);
-
-  const is3D = viewMode === "3d";
-
-  // Editing and simulation of 3D boards are not implemented yet.
-  const canRunSimulation =
-    !is3D &&
-    board.activeVertices.size > 0 && board.startPoints.size > 0 && selectedAlgorithm !== "" && !isStartingSimulation;
-
-  const handleRunSimulation = useCallback(async () => {
-    if (!canRunSimulation) return;
-
-    setIsStartingSimulation(true);
-    setSimulationError(null);
+  const handleGenerate = async () => {
+    if (!Number.isInteger(randomBoardSize) || randomBoardSize < 2 || randomBoardSize > 300) return;
+    if (board.activeVertices.size > 0 && !window.confirm("Generowanie zastąpi bieżącą planszę. Kontynuować?")) return;
+    setBusy("generate");
+    setError(null);
     try {
-      const response = await runSimulation(
-        {
-          cols: board.cols,
-          rows: board.rows,
-          activeVertices: Array.from(board.activeVertices),
-          walls: Array.from(board.walls),
-        },
-        Array.from(board.startPoints),
-        selectedAlgorithm,
-        returnToStart,
-      );
+      const generated = await generateRandomBoard(randomBoardSize);
+      board.load({ name: "", ...generated.grid, startPoints: generated.startPoints });
+    } catch (e) { setError(e instanceof Error ? e.message : "Nie udało się wygenerować planszy."); }
+    finally { setBusy(null); }
+  };
+
+  const canRun = board.activeVertices.size > 0 && board.startPoints.size > 0 && busy === null;
+  const grid = () => ({
+    cols: board.cols, rows: board.rows,
+    activeVertices: Array.from(board.activeVertices), walls: Array.from(board.walls),
+  });
+
+  const handleRun = async () => {
+    if (!canRun || !selectedAlgorithm) return;
+    setBusy("simulation");
+    setError(null);
+    try {
+      const response = await runSimulation(grid(), Array.from(board.startPoints), selectedAlgorithm, returnToStart);
       simulation.start(response);
       setMode("simulation");
-    } catch (error) {
-      setSimulationError(error instanceof Error ? error.message : "Nie udało się uruchomić symulacji");
-    } finally {
-      setIsStartingSimulation(false);
-    }
-  }, [
-    canRunSimulation,
-    board.cols,
-    board.rows,
-    board.activeVertices,
-    board.walls,
-    board.startPoints,
-    selectedAlgorithm,
-    returnToStart,
-    simulation,
-  ]);
+    } catch (e) { setError(e instanceof Error ? e.message : "Nie udało się uruchomić symulacji."); }
+    finally { setBusy(null); }
+  };
 
-  const handleEndSimulation = useCallback(() => {
-    simulation.stop();
-    setMode("menu");
-  }, [simulation]);
-
-  const checkBackend = useCallback(async () => {
+  const handleCompare = async () => {
+    if (!canRun) return;
+    setBusy("compare");
+    setError(null);
+    const currentGrid = grid();
+    const starts = Array.from(board.startPoints);
     try {
-      const response = await fetch("http://localhost:8080/api/health");
-
-      if (!response.ok) {
-        throw new Error("Backend zwrócił błąd");
+      const results: Comparison[] = [];
+      for (const algorithm of COMPARED_ALGORITHMS) {
+        const start = performance.now();
+        try {
+          const response = await runSimulation(currentGrid, starts, algorithm, returnToStart);
+          results.push({ algorithm, elapsed: performance.now() - start, metrics: response.metrics });
+        } catch (e) {
+          throw new Error(`${algorithm}: ${e instanceof Error ? e.message : "Błąd obliczeń"}`);
+        }
       }
+      setComparison(results);
+    } catch (e) { setError(e instanceof Error ? e.message : "Nie udało się porównać algorytmów."); }
+    finally { setBusy(null); }
+  };
 
-      const data = await response.json();
-      setBackendStatus(data.status);
-    } catch (error) {
-      console.error(error);
-      setBackendStatus("Błąd połączenia");
-    }
-  }, []);
+  const enterEdit = () => {
+    setDraftCols(board.cols);
+    setDraftRows(board.rows);
+    setTool("select");
+    setMode("edit");
+  };
+  const validSize = (value: number) => Number.isInteger(value) && value >= 2 && value <= 300;
 
   return (
     <div className="app">
       <header className="topbar">
-        <h1>Grid Route Optimizer</h1>
-        <button onClick={checkBackend}>Sprawdź backend</button>
+        <div><span className="brand-mark">▦</span><strong>Grid Route Optimizer</strong></div>
+        <span className="topbar-context">{mode === "edit" ? "Edytor planszy" : mode === "simulation" ? "Symulacja" : "Planowanie tras"}</span>
       </header>
-
       <div className="workspace">
         <aside className="side-panel">
-          <section>
-            <h2>Tryb</h2>
-            <label className="view-switch">
-              <span>2D</span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={is3D}
-                disabled={mode !== "menu"}
-                onChange={(e) => setViewMode(e.target.checked ? "3d" : "2d")}
-              />
-              <span>3D</span>
-            </label>
-            {is3D && <p className="hint">Edycja planszy i symulacja w trybie 3D będą dostępne wkrótce.</p>}
-          </section>
-
-          {mode === "menu" && (
-            <>
+          {mode === "menu" && <>
+            <div className="tabs" role="tablist" aria-label="Ustawienia">
+              <button role="tab" aria-selected={tab === "board"} onClick={() => { setTab("board"); setError(null); }}>1. Plansza</button>
+              <button role="tab" aria-selected={tab === "run"} onClick={() => { setTab("run"); setError(null); }}>2. Obliczenia</button>
+            </div>
+            {tab === "board" ? <>
+              <section>
+                <h2>Przygotuj planszę</h2>
+                <p className="hint">Utwórz planszę ręcznie lub wygeneruj ją losowo.</p>
+                <button className="primary-button" onClick={enterEdit} disabled={busy !== null}>Edytuj planszę</button>
+                <div className="board-summary">{board.cols} × {board.rows} <span>•</span> {board.activeVertices.size} pól <span>•</span> {board.startPoints.size} startów</div>
+              </section>
               <section>
                 <h2>Losowa plansza</h2>
-                <label>
-                  Rozmiar (n × n)
-                  <input
-                    type="number"
-                    min={2}
-                    max={300}
-                    step={1}
-                    value={randomBoardSize}
-                    onChange={(e) => setRandomBoardSize(Number(e.target.value))}
-                    disabled={isGeneratingBoard || isStartingSimulation}
-                  />
-                </label>
-                <button
-                  className="primary-button"
-                  onClick={handleGenerateRandomBoard}
-                  disabled={
-                    is3D ||
-                    isGeneratingBoard ||
-                    isStartingSimulation ||
-                    !Number.isInteger(randomBoardSize) ||
-                    randomBoardSize < 2 ||
-                    randomBoardSize > 300
-                  }
-                >
-                  {isGeneratingBoard ? "Generowanie…" : "Generuj planszę"}
-                </button>
-                <p className="hint">
-                  Otwarty pokój z większymi dziurami i nielicznymi ścianami. Punkty startowe są losowe; liczba to
-                  zaokrąglone w górę n/5.
-                </p>
-                {randomBoardError && <p className="hint hint-error" role="alert">{randomBoardError}</p>}
+                <label>Rozmiar (n × n)<input type="number" min={2} max={300} value={randomBoardSize} onChange={(e) => setRandomBoardSize(Number(e.target.value))} disabled={busy !== null} /></label>
+                <button onClick={handleGenerate} disabled={busy !== null || !validSize(randomBoardSize)}>{busy === "generate" ? "Generowanie…" : "Generuj planszę"}</button>
+                <p className="hint">Punkty startowe zostaną rozmieszczone automatycznie.</p>
               </section>
-
-              <section>
-                <h2>Plansza</h2>
-                <button className="primary-button" onClick={() => setMode("edit")} disabled={is3D}>
-                  Edytuj planszę
-                </button>
-              </section>
-
-              <section>
-                <h2>Algorytm</h2>
-                <select
-                  value={selectedAlgorithm}
-                  disabled={algorithms.length === 0}
-                  onChange={(e) => setSelectedAlgorithm(e.target.value)}
-                >
-                  {algorithms.length === 0 ? (
-                    <option value="">Ładowanie…</option>
-                  ) : (
-                    algorithms.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))
-                  )}
-                </select>
-                <label className="hint">
-                  <input
-                    type="checkbox"
-                    checked={returnToStart}
-                    onChange={(e) => setReturnToStart(e.target.checked)}
-                  />
-                  {" "}Powrót do punktu startowego
-                </label>
-              </section>
-
               <section>
                 <h2>Zapisane plansze</h2>
-                <input
-                  type="text"
-                  aria-label="Nazwa planszy"
-                  placeholder="Nazwa planszy"
-                  value={boardName}
-                  onChange={(e) => setBoardName(e.target.value)}
-                  disabled={is3D || boardStorageBusy || isStartingSimulation}
-                />
-                <button onClick={handleSaveBoard} disabled={!boardName.trim() || is3D || boardStorageBusy || isStartingSimulation}>
-                  Zapisz planszę
-                </button>
-                <select
-                  aria-label="Zapisane plansze"
-                  value={selectedBoard}
-                  onChange={(e) => setSelectedBoard(e.target.value)}
-                  disabled={boardStorageBusy || savedBoards.length === 0 || isStartingSimulation}
-                >
-                  <option value="">Wybierz planszę</option>
+                <input type="text" aria-label="Nazwa planszy" placeholder="Nazwa planszy" value={boardName} onChange={(e) => setBoardName(e.target.value)} disabled={boardStorageBusy || busy !== null} />
+                <button onClick={handleSaveBoard} disabled={!boardName.trim() || boardStorageBusy || busy !== null}>Zapisz bieżącą planszę</button>
+                <select aria-label="Zapisane plansze" value={selectedBoard} onChange={(e) => setSelectedBoard(e.target.value)} disabled={boardStorageBusy || savedBoards.length === 0 || busy !== null}>
+                  <option value="">Wybierz zapisaną planszę</option>
                   {savedBoards.map((saved) => <option key={saved.name} value={saved.name}>{saved.name}</option>)}
                 </select>
-                <button onClick={handleLoadBoard} disabled={!selectedBoard || is3D || boardStorageBusy || isStartingSimulation}>
-                  Wczytaj planszę
-                </button>
-                <button onClick={handleDeleteBoard} disabled={!selectedBoard || boardStorageBusy || isStartingSimulation}>
-                  Usuń zapisaną planszę
-                </button>
-                <p className="hint">Plansze są przechowywane lokalnie w tej przeglądarce.</p>
-                {boardStorageError && <p className="hint hint-error" role="alert">{boardStorageError}</p>}
+                <div className="button-row"><button onClick={handleLoadBoard} disabled={!selectedBoard || boardStorageBusy || busy !== null}>Wczytaj</button><button onClick={handleDeleteBoard} disabled={!selectedBoard || boardStorageBusy || busy !== null}>Usuń</button></div>
+                <p className="hint">Plansze są zapisywane lokalnie w przeglądarce.</p>
+                {boardStorageError && <p className="error" role="alert">{boardStorageError}</p>}
               </section>
-
+              <button className="next-button" onClick={() => setTab("run")}>Przejdź do obliczeń →</button>
+            </> : <>
               <section>
-                <h2>Symulacja</h2>
-                <button onClick={handleRunSimulation} disabled={!canRunSimulation}>
-                  {isStartingSimulation ? "Obliczanie…" : "Uruchom symulację"}
-                </button>
-                {!is3D && !canRunSimulation && !isStartingSimulation && (
-                  <p className="hint">Zaznacz kratki i dodaj co najmniej jeden punkt startowy w edytorze.</p>
-                )}
-                {simulationError && <p className="hint hint-error">{simulationError}</p>}
-              </section>
-            </>
-          )}
-
-          {mode === "edit" && (
-            <>
-              <section>
-                <h2>Edycja planszy</h2>
-                <button className="primary-button" onClick={exitEditMode}>
-                  Zapisz
-                </button>
-                <p className="hint">
-                  Lewy przycisk myszy: zaznacz/odznacz kratkę lub ścianę (przytrzymaj i przeciągnij, aby zaznaczać wiele
-                  naraz). Prawy przycisk: przesuwanie widoku.
-                </p>
-              </section>
-
-              <section>
-                <h2>Punkty startowe</h2>
-                <button
-                  className={tool === "start" ? "primary-button" : undefined}
-                  onClick={() => setTool(tool === "start" ? "select" : "start")}
-                >
-                  {tool === "start" ? "Zakończ dodawanie" : "Dodaj punkt startowy"}
-                </button>
-                <p className="hint">Kliknij zaznaczoną kratkę, aby dodać lub usunąć punkt startowy.</p>
-              </section>
-
-              <section>
-                <h2>Rozmiar kraty</h2>
-                <label>
-                  Kolumny
-                  <input
-                    type="number"
-                    min={2}
-                    max={300}
-                    value={board.cols}
-                    onChange={(e) => board.resize(Number(e.target.value), board.rows)}
-                  />
+                <h2>Ustawienia obliczeń</h2>
+                <label className="stacked">Algorytm
+                  <select value={selectedAlgorithm} disabled={algorithms.length === 0 || busy !== null} onChange={(e) => setSelectedAlgorithm(e.target.value)}>
+                    {algorithms.length === 0 ? <option value="">Brak algorytmów</option> : algorithms.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
                 </label>
-                <label>
-                  Wiersze
-                  <input
-                    type="number"
-                    min={2}
-                    max={300}
-                    value={board.rows}
-                    onChange={(e) => board.resize(board.cols, Number(e.target.value))}
-                  />
-                </label>
+                {algorithmError && <><p className="error" role="alert">{algorithmError}</p><button onClick={loadAlgorithms}>Spróbuj ponownie</button></>}
+                <label className="check-label"><input type="checkbox" checked={returnToStart} disabled={busy !== null} onChange={(e) => setReturnToStart(e.target.checked)} /> Powrót do punktu startowego</label>
               </section>
-
               <section>
-                <h2>Narzędzia (wkrótce)</h2>
-                <div className="tool-buttons">
-                  <button disabled title="Wkrótce dostępne">
-                    Prostokąt
-                  </button>
-                  <button disabled title="Wkrótce dostępne">
-                    Elipsa
-                  </button>
-                </div>
+                <h2>Wyniki</h2>
+                <button className="primary-button" onClick={handleRun} disabled={!canRun || !selectedAlgorithm}>{busy === "simulation" ? "Obliczanie…" : "Uruchom symulację"}</button>
+                <button onClick={handleCompare} disabled={!canRun}>{busy === "compare" ? "Porównywanie…" : "Porównaj algorytmy"}</button>
+                <p className="hint">Porównanie uruchamia ls-mcpp i ls-mcpp-overlap na tej samej planszy, bez odtwarzania tras.</p>
+                {!canRun && busy === null && <p className="hint">Najpierw zaznacz pola i dodaj przynajmniej jeden punkt startowy.</p>}
               </section>
-            </>
-          )}
+            </>}
+            {error && <p className="error" role="alert">{error}</p>}
+          </>}
 
-          {mode === "simulation" && (
-            <>
-              <section>
-                <h2>Symulacja</h2>
-                <p className="hint">Algorytm: {simulation.algorithm}</p>
-                <p className="hint">
-                  Krok {simulation.step} / {simulation.maxStep}
-                </p>
-                <div className="tool-buttons">
-                  <button onClick={simulation.stepBackward} disabled={simulation.step === 0}>
-                    ◀ Wstecz
-                  </button>
-                  <button onClick={simulation.stepForward} disabled={simulation.step >= simulation.maxStep}>
-                    Dalej ▶
-                  </button>
-                </div>
-                <button onClick={simulation.skipToEnd} disabled={simulation.step >= simulation.maxStep}>
-                  Przejdź do końca
-                </button>
-                <button
-                  className={simulation.isPlaying ? "primary-button" : undefined}
-                  onClick={simulation.togglePlay}
-                  disabled={simulation.step >= simulation.maxStep && !simulation.isPlaying}
-                >
-                  {simulation.isPlaying ? "Pauza" : "Odtwarzaj"}
-                </button>
-                <label className="speed-label">
-                  Szybkość ({simulation.speed} {simulation.speed === 1 ? "krok/s" : "kroki/s"})
-                  <input
-                    type="range"
-                    min={1}
-                    max={10}
-                    value={simulation.speed}
-                    onChange={(e) => simulation.setSpeed(Number(e.target.value))}
-                  />
-                </label>
-                <button onClick={handleEndSimulation}>Zakończ symulację</button>
-              </section>
+          {mode === "edit" && <>
+            <section><h2>Edytor planszy</h2><p className="hint">Zaznacz pola i ściany, przeciągając lewym przyciskiem myszy. Prawym przyciskiem przesuwaj widok.</p>
+              <div className="button-row"><button className={tool === "select" ? "primary-button" : undefined} onClick={() => setTool("select")}>Pola i ściany</button><button className={tool === "start" ? "primary-button" : undefined} onClick={() => setTool("start")}>Punkty startowe</button></div>
+              <p className="hint">Punkty startowe dodawaj na aktywnych polach.</p>
+            </section>
+            <section><h2>Rozmiar planszy</h2>
+              <label>Kolumny<input type="number" min={2} max={300} value={draftCols} onChange={(e) => setDraftCols(Number(e.target.value))} /></label>
+              <label>Wiersze<input type="number" min={2} max={300} value={draftRows} onChange={(e) => setDraftRows(Number(e.target.value))} /></label>
+              <button disabled={!validSize(draftCols) || !validSize(draftRows)} onClick={() => board.resize(draftCols, draftRows)}>Zmień rozmiar</button>
+              <p className="hint">Pola pozostają na swoich miejscach. Zmniejszenie usuwa elementy poza nową granicą.</p>
+            </section>
+            <section><h2>Legenda</h2><ul className="legend"><li><span className="swatch swatch-active" /> Aktywne pole</li><li><span className="swatch swatch-wall" /> Ściana</li><li><span className="swatch swatch-start" /> Punkt startowy</li></ul></section>
+            <button className="primary-button" onClick={() => { setMode("menu"); setTab("run"); }}>Gotowe</button>
+          </>}
 
-              {simulation.metrics && (
-                <section>
-                  <h2>Statystyki</h2>
-                  <ul className="legend">
-                    <li>Trasy: {simulation.metrics.numberOfRoutes}</li>
-                    <li>Łączna długość: {simulation.metrics.totalLength}</li>
-                    <li>Najdłuższa trasa (makespan): {simulation.metrics.makespan}</li>
-                    <li>Dolne ograniczenie: {simulation.metrics.lowerBound}</li>
-                    <li>Odstęp od ograniczenia (gap): {(simulation.metrics.gap * 100).toFixed(0)}%</li>
-                    <li>Pokryte kratki: {simulation.metrics.coveredVertices}</li>
-                    <li>Pokrycie: {(simulation.metrics.coverageRatio * 100).toFixed(0)}%</li>
-                  </ul>
-                </section>
-              )}
-            </>
-          )}
-
-          <section>
-            <h2>Widok</h2>
-            <div className="view-buttons">
-              <button onClick={() => canvasRef.current?.zoomIn()}>+</button>
-              <button onClick={() => canvasRef.current?.zoomOut()}>−</button>
-              <button onClick={() => canvasRef.current?.fitToGrid()}>Dopasuj</button>
-              <button onClick={() => canvasRef.current?.resetView()}>Reset</button>
-            </div>
-          </section>
-
-          <section>
-            <h2>Legenda</h2>
-            <ul className="legend">
-              <li>
-                <span className="swatch swatch-active" /> Aktywna kratka
-              </li>
-              <li>
-                <span className="swatch swatch-wall" /> Ściana
-              </li>
-              <li>
-                <span className="swatch swatch-start" /> Punkt startowy
-              </li>
-            </ul>
-          </section>
+          {mode === "simulation" && <>
+            <section><h2>Odtwarzanie</h2><p className="hint">{simulation.algorithm}</p><p className="step-count">Krok {simulation.step} / {simulation.maxStep}</p>
+              <div className="button-row"><button onClick={simulation.skipToStart}>Do początku</button><button onClick={simulation.skipToEnd}>Do końca</button></div>
+              <div className="button-row"><button onClick={simulation.stepBackward} disabled={simulation.step === 0}>← Wstecz</button><button onClick={simulation.stepForward} disabled={simulation.step >= simulation.maxStep}>Dalej →</button></div>
+              <button className="primary-button" onClick={simulation.togglePlay} disabled={simulation.step >= simulation.maxStep && !simulation.isPlaying}>{simulation.isPlaying ? "Pauza" : "Odtwarzaj"}</button>
+              <label className="stacked">Szybkość: {simulation.speed} kroków/s<input type="range" min={1} max={50} value={simulation.speed} onChange={(e) => simulation.setSpeed(Number(e.target.value))} /></label>
+              <button onClick={() => { simulation.stop(); setMode("menu"); setTab("run"); }}>Zakończ symulację</button>
+            </section>
+            {simulation.metrics && <section><h2>Statystyki</h2><dl className="metrics"><div><dt>Makespan</dt><dd>{simulation.metrics.makespan}</dd></div><div><dt>Łączna długość</dt><dd>{simulation.metrics.totalLength}</dd></div><div><dt>Trasy</dt><dd>{simulation.metrics.numberOfRoutes}</dd></div><div><dt>Dolne ograniczenie</dt><dd>{simulation.metrics.lowerBound}</dd></div><div><dt>Odstęp</dt><dd>{(simulation.metrics.gap * 100).toFixed(1)}%</dd></div><div><dt>Pokrycie</dt><dd>{(simulation.metrics.coverageRatio * 100).toFixed(1)}%</dd></div></dl></section>}
+          </>}
         </aside>
-
-        <main className="grid-area">
-          {is3D ? (
-            <GridCanvas3D ref={canvasRef} dimensions={dimensions3D} />
-          ) : (
-            <GridCanvas
-              ref={canvasRef}
-              snapshot={snapshot}
-              editable={mode === "edit"}
-              tool={tool}
-              simulation={mode === "simulation" ? simulation.snapshot : null}
-              onVertexPaint={board.setVertexActive}
-              onEdgePaint={board.setWallActive}
-              onStartPointPaint={board.setStartPointActive}
-            />
-          )}
+        <main className="grid-area" aria-label="Plansza">
+          <GridCanvas ref={canvasRef} snapshot={snapshot} editable={mode === "edit"} tool={tool} simulation={mode === "simulation" ? simulation.snapshot : null} onVertexPaint={board.setVertexActive} onEdgePaint={board.setWallActive} onStartPointPaint={board.setStartPointActive} />
+          <div className="canvas-toolbar" aria-label="Sterowanie widokiem"><button onClick={() => canvasRef.current?.zoomIn()} aria-label="Powiększ">+</button><button onClick={() => canvasRef.current?.zoomOut()} aria-label="Pomniejsz">−</button><button onClick={() => canvasRef.current?.fitToGrid()}>Dopasuj</button><button onClick={() => canvasRef.current?.resetView()}>Reset</button></div>
         </main>
       </div>
-
-      <footer className="statusbar">
-        <span>Aktywne kratki: {board.activeVertices.size}</span>
-        <span>Ściany: {board.walls.size}</span>
-        <span>Backend: {backendStatus}</span>
-      </footer>
+      {comparison && <ComparisonDialog results={comparison} onClose={() => setComparison(null)} />}
     </div>
   );
 }

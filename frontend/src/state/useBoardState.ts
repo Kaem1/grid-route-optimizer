@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { edgeTouchesVertex } from "../graph/grid";
+import { edgeEndpoints, edgeTouchesVertex } from "../graph/grid";
 import type { SavedBoard } from "./boardStorage";
 
 // UI-facing board state: which cells belong to the board and where walls are.
@@ -94,11 +94,15 @@ export function useBoardState(initialCols: number, initialRows: number): BoardSt
   const resize = useCallback((newCols: number, newRows: number) => {
     const clampedCols = Math.min(Math.max(Math.round(newCols) || MIN_SIZE, MIN_SIZE), MAX_SIZE);
     const clampedRows = Math.min(Math.max(Math.round(newRows) || MIN_SIZE, MIN_SIZE), MAX_SIZE);
+    const inside = (id: string) => {
+      const [x, y] = id.split(",").map(Number);
+      return x >= 0 && x < clampedCols && y >= 0 && y < clampedRows;
+    };
     setCols(clampedCols);
     setRows(clampedRows);
-    setActiveVertices(new Set());
-    setWalls(new Set());
-    setStartPoints(new Set());
+    setActiveVertices((prev) => new Set([...prev].filter(inside)));
+    setStartPoints((prev) => new Set([...prev].filter(inside)));
+    setWalls((prev) => new Set([...prev].filter((key) => edgeEndpoints(key).every(inside))));
   }, []);
 
   const load = useCallback((board: SavedBoard) => {

@@ -83,7 +83,7 @@ func globalParityLowerBound(g *graph.Graph, k int, returnToStart bool) int {
 }
 
 func cellColor(v graph.Vertex) int {
-	c := (v.X + v.Y + v.Z) % 2
+	c := (v.X + v.Y) % 2
 	if c < 0 {
 		c += 2
 	}

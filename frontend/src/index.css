@@ -10,8 +10,8 @@ body,
 }
 
 body {
-  background: #fff;
-  color: #e5e7eb;
+  background: #f3f6fb;
+  color: #17233a;
   font: 14px/1.4 system-ui, "Segoe UI", Roboto, sans-serif;
-  color-scheme: dark;
+  color-scheme: light;
 }

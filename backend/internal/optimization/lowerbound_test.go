@@ -81,7 +81,7 @@ func TestLowerBoundGlobalParityCorner(t *testing.T) {
 		t.Fatalf("expected lower bound %d, got %d", n+delta, lb)
 	}
 
-	solution, err := optimization.VoronoiTree{}.Solve(problem)
+	solution, err := optimization.LSMCPP{}.Solve(problem)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

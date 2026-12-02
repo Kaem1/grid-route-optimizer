@@ -3,11 +3,8 @@ import { apiGet, apiPost } from "./client";
 // Mirrors backend/internal/api/dto.go — kept in sync manually since the
 // project has no shared schema codegen yet.
 export interface GridDTO {
-  // Omitted/2 = 2D ("x,y" ids); 3 = 3D ("x,y,z" ids, `depth` layers).
-  dimensions?: 2 | 3;
   cols: number;
   rows: number;
-  depth?: number;
   activeVertices: string[];
   walls: string[];
 }

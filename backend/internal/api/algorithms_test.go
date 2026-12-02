@@ -27,7 +27,7 @@ func TestDefaultAlgorithmsHTTP(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"assignment-lns", "darp-area", "ls-mcpp", "ls-mcpp-overlap", "minmax-tsp", "stc-balanced-cuts", "tree-lns", "weighted-voronoi"}
+	want := []string{"ls-mcpp", "ls-mcpp-overlap", "stc-balanced-cuts"}
 	if !reflect.DeepEqual(response.Algorithms, want) {
 		t.Fatalf("algorithms: got %v, want %v", response.Algorithms, want)
 	}
@@ -84,5 +84,19 @@ func TestSTCUnsupportedBoardHTTP(t *testing.T) {
 	server.Routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/simulate", strings.NewReader(body)))
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "unsupported board") {
 		t.Fatalf("expected explicit unsupported-board error; got HTTP %d: %s", recorder.Code, recorder.Body)
+	}
+}
+
+func TestRemovedInputsAreRejectedHTTP(t *testing.T) {
+	server := api.NewServer(optimization.NewService(optimization.NewDefaultRegistry()), "http://localhost:5173")
+	for _, body := range []string{
+		`{"grid":{"cols":1,"rows":1,"activeVertices":["0,0"]},"startPoints":["0,0"],"algorithm":"weighted-voronoi"}`,
+		`{"grid":{"dimensions":3,"depth":1,"cols":1,"rows":1,"activeVertices":["0,0"]},"startPoints":["0,0"],"algorithm":"ls-mcpp"}`,
+	} {
+		recorder := httptest.NewRecorder()
+		server.Routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/simulate", strings.NewReader(body)))
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("expected rejected input; got HTTP %d: %s", recorder.Code, recorder.Body)
+		}
 	}
 }

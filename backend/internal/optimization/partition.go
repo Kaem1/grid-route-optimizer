@@ -25,37 +25,6 @@ func validateProblem(problem Problem) error {
 	return nil
 }
 
-// regionsFromOwner turns a cell -> robot-index map into one cell set per
-// robot.
-func regionsFromOwner(owner map[graph.VertexID]int, k int) []map[graph.VertexID]bool {
-	regions := make([]map[graph.VertexID]bool, k)
-	for i := range regions {
-		regions[i] = make(map[graph.VertexID]bool)
-	}
-	for v, i := range owner {
-		regions[i][v] = true
-	}
-	return regions
-}
-
-// walkAllRegions computes a cheap covering walk (and its cost) for every
-// robot's region via WalkRegion (spanning-tree doubling, spec section 6).
-// This is the "level 1" surrogate cost used inside search loops (M2/M4);
-// final reported routes go through routeAllRegions instead.
-func walkAllRegions(g *graph.Graph, starts []graph.VertexID, regions []map[graph.VertexID]bool, returnToStart bool) ([][]graph.VertexID, []int, error) {
-	walks := make([][]graph.VertexID, len(starts))
-	costs := make([]int, len(starts))
-	for i, start := range starts {
-		walk, err := WalkRegion(g, regions[i], start, returnToStart)
-		if err != nil {
-			return nil, nil, fmt.Errorf("robot %d: %w", i, err)
-		}
-		walks[i] = walk
-		costs[i] = len(walk) - 1
-	}
-	return walks, costs, nil
-}
-
 // routeAllRegions computes the final, reported route (and its cost) for
 // every robot's region via RouteRegion (nearest-neighbor + 2-opt/Or-opt,
 // algorithms_patch.md "routing_tsp.py" level 2).
@@ -115,7 +84,7 @@ func coverage(g *graph.Graph, walks [][]graph.VertexID) (int, float64) {
 }
 
 // sortedCells returns a region's vertex IDs in the same deterministic
-// (Z,Y,X,ID) order graph.Graph.Neighbors already uses.
+// (Y,X,ID) order graph.Graph.Neighbors already uses.
 func sortedCells(g *graph.Graph, region map[graph.VertexID]bool) []graph.VertexID {
 	cells := make([]graph.VertexID, 0, len(region))
 	for v := range region {

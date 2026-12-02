@@ -6,26 +6,19 @@ package graph
 
 import "sort"
 
-// VertexID uniquely identifies a vertex. For 2D grids it is the "x,y"
-// string produced by grid.VertexID, for 3D grids "x,y,z", matching the
-// format the frontend already uses for its own vertex/edge identifiers.
+// VertexID uniquely identifies a vertex using the "x,y" grid format.
 type VertexID string
 
 // Vertex is the domain representation of a single grid cell (see project
-// instructions, section 17). Z is always 0 on 2D boards.
+// instructions, section 17).
 type Vertex struct {
 	ID VertexID
 	X  int
 	Y  int
-	Z  int
 }
 
-// Less orders vertices by (Z,Y,X,ID), the deterministic order used by every
-// traversal. On 2D boards (Z == 0 everywhere) this is the old (Y,X,ID) order.
+// Less orders vertices by (Y,X,ID), the deterministic order used by every traversal.
 func (v Vertex) Less(o Vertex) bool {
-	if v.Z != o.Z {
-		return v.Z < o.Z
-	}
 	if v.Y != o.Y {
 		return v.Y < o.Y
 	}
@@ -125,7 +118,7 @@ func (g *Graph) Neighbors(id VertexID) []VertexID {
 	return out
 }
 
-// Vertices returns every vertex in the graph, sorted by (Z,Y,X,ID) for
+// Vertices returns every vertex in the graph, sorted by (Y,X,ID) for
 // deterministic iteration (matching Neighbors' ordering convention).
 func (g *Graph) Vertices() []Vertex {
 	out := make([]Vertex, 0, len(g.vertices))

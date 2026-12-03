@@ -26,8 +26,24 @@ func TestExperimentRecordsSeedAndValidatedResult(t *testing.T) {
 	}
 	if result.Board != "random-5" || result.Seed != 7 || !result.Return ||
 		result.Algorithm != "ls-mcpp" || result.Robots != 1 || result.Seconds <= 0 ||
-		result.Makespan <= 0 || result.Shared != 0 {
+		result.Makespan <= 0 || result.Shared != 0 || result.LowerBound <= 0 ||
+		result.Gap != float64(result.Makespan-result.LowerBound)/float64(result.LowerBound) {
 		t.Fatalf("unexpected experiment result: %+v", result)
+	}
+}
+
+func TestExperimentCanReadLowerBoundWithoutSolving(t *testing.T) {
+	var out bytes.Buffer
+	if err := run(&out, []string{"experiment", "-size", "5", "-seed", "7", "-return", "-algorithm", "lower-bound"}); err != nil {
+		t.Fatal(err)
+	}
+	var result experimentResult
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Algorithm != "lower-bound" || result.LowerBound <= 0 ||
+		result.Makespan != 0 {
+		t.Fatalf("unexpected lower-bound result: %+v", result)
 	}
 }
 

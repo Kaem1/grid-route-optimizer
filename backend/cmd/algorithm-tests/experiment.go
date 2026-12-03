@@ -14,17 +14,19 @@ import (
 )
 
 type experimentResult struct {
-	Board     string  `json:"board"`
-	Size      int     `json:"size"`
-	Seed      int64   `json:"seed"`
-	Return    bool    `json:"return"`
-	Algorithm string  `json:"algorithm"`
-	Vertices  int     `json:"vertices"`
-	Robots    int     `json:"robots"`
-	Makespan  int     `json:"makespan"`
-	Total     int     `json:"total_length"`
-	Shared    int     `json:"shared_vertices"`
-	Seconds   float64 `json:"seconds"`
+	Board      string  `json:"board"`
+	Size       int     `json:"size"`
+	Seed       int64   `json:"seed"`
+	Return     bool    `json:"return"`
+	Algorithm  string  `json:"algorithm"`
+	Vertices   int     `json:"vertices"`
+	Robots     int     `json:"robots"`
+	Makespan   int     `json:"makespan"`
+	Total      int     `json:"total_length"`
+	Shared     int     `json:"shared_vertices"`
+	LowerBound int     `json:"lower_bound"`
+	Gap        float64 `json:"gap"`
+	Seconds    float64 `json:"seconds"`
 }
 
 func runExperiment(out io.Writer, args []string) error {
@@ -47,6 +49,7 @@ func runExperiment(out io.Writer, args []string) error {
 		algorithm = optimization.LSMCPP{}
 	case "ls-mcpp-overlap":
 		algorithm = optimization.LSMCPPOverlap{}
+	case "lower-bound":
 	default:
 		return fmt.Errorf("nieznany algorytm %q", *algorithmName)
 	}
@@ -82,6 +85,16 @@ func runExperiment(out io.Writer, args []string) error {
 	problem := optimization.Problem{
 		Graph: board.graph, StartPoints: board.startPoints, ReturnToStart: *closed, Seed: *seed,
 	}
+	if *algorithmName == "lower-bound" {
+		started := time.Now()
+		lowerBound := optimization.LowerBoundGlobal(problem)
+		return json.NewEncoder(out).Encode(experimentResult{
+			Board: board.name, Size: *size, Seed: *seed, Return: *closed,
+			Algorithm: *algorithmName, Vertices: board.graph.VertexCount(),
+			Robots: len(board.startPoints), LowerBound: lowerBound,
+			Seconds: time.Since(started).Seconds(),
+		})
+	}
 	started := time.Now()
 	solution, err := algorithm.Solve(problem)
 	elapsed := time.Since(started).Seconds()
@@ -95,7 +108,8 @@ func runExperiment(out io.Writer, args []string) error {
 		Board: board.name, Size: *size, Seed: *seed, Return: *closed,
 		Algorithm: algorithm.Name(), Vertices: board.graph.VertexCount(),
 		Robots: len(board.startPoints), Makespan: solution.Metrics.Makespan,
-		Total: solution.Metrics.TotalLength, Shared: countSharedVertices(solution.Routes), Seconds: elapsed,
+		Total: solution.Metrics.TotalLength, Shared: countSharedVertices(solution.Routes),
+		LowerBound: solution.Metrics.LowerBound, Gap: solution.Metrics.Gap, Seconds: elapsed,
 	})
 }
 

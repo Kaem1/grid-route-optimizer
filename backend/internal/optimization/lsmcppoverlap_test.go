@@ -357,3 +357,50 @@ func TestLSMCPPOverlapDisconnectedAndInvalidInputs(t *testing.T) {
 		}
 	}
 }
+
+func TestLSMCPPOverlapDisableBaselineSkipsDisjointRun(t *testing.T) {
+	g, starts := overlapTestGrid(t, []string{
+		"..........", "..........", "..........", "..........", "..........", "..........",
+		"####.#####", "####.#####", "####.#####", "###...####", "###A#B####",
+	})
+	for _, closed := range []bool{false, true} {
+		problem := Problem{Graph: g, StartPoints: starts, ReturnToStart: closed, Seed: 3}
+		pure := &SolveTrace{}
+		solution, err := (LSMCPPOverlap{MaxIterations: 200, TimeLimit: 30 * time.Second, DisableBaseline: true, Trace: pure}).Solve(problem)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateSolution(problem, solution); err != nil {
+			t.Fatal(err)
+		}
+		if pure.Baseline != nil || pure.BaselineSeconds != 0 || pure.BaselineMakespan != 0 || pure.Chosen != "own" {
+			t.Fatalf("pure overlap ran or considered the disjoint baseline: %+v", pure)
+		}
+
+		hybrid := &SolveTrace{}
+		if _, err := (LSMCPPOverlap{MaxIterations: 200, TimeLimit: 30 * time.Second, Trace: hybrid}).Solve(problem); err != nil {
+			t.Fatal(err)
+		}
+		if hybrid.Baseline == nil || hybrid.BaselineMakespan == 0 || hybrid.Chosen == "" {
+			t.Fatalf("hybrid overlap did not run the disjoint baseline: %+v", hybrid)
+		}
+	}
+}
+
+func TestLSMCPPOverlapTraceDoesNotChangeResult(t *testing.T) {
+	g, starts := overlapTestGrid(t, []string{"A....", ".....", "....B"})
+	problem := Problem{Graph: g, StartPoints: starts, Seed: 7}
+	for _, disable := range []bool{false, true} {
+		plain, err := (LSMCPPOverlap{MaxIterations: 50, TimeLimit: 30 * time.Second, DisableBaseline: disable}).Solve(problem)
+		if err != nil {
+			t.Fatal(err)
+		}
+		traced, err := (LSMCPPOverlap{MaxIterations: 50, TimeLimit: 30 * time.Second, DisableBaseline: disable, Trace: &SolveTrace{}}).Solve(problem)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(plain, traced) {
+			t.Fatalf("trace changed the solution (disable=%v)", disable)
+		}
+	}
+}

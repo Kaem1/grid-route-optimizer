@@ -16,6 +16,7 @@ type testBoard struct {
 	name        string
 	graph       *graph.Graph
 	startPoints []graph.VertexID
+	cols, rows  int
 }
 
 type boardFile struct {
@@ -93,6 +94,8 @@ func loadBoard(entry fs.DirEntry) (testBoard, error) {
 		name:        strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name())),
 		graph:       g,
 		startPoints: startPoints,
+		cols:        file.Cols,
+		rows:        file.Rows,
 	}, nil
 }
 

@@ -19,6 +19,8 @@ type LSMCPP struct {
 	MaxIterations int
 	// TimeLimit limits the LNS loop; 0 selects defaultLSMCPPTimeLimit.
 	TimeLimit time.Duration
+	// Trace, when non-nil, receives stage timings; it does not affect Solve.
+	Trace *SolveTrace
 }
 
 const (
@@ -50,6 +52,7 @@ func (a LSMCPP) Solve(problem Problem) (Solution, error) {
 		return Solution{}, fmt.Errorf("%d cell(s) are unreachable from every start point", g.VertexCount()-len(reach))
 	}
 
+	stageStart := time.Now()
 	regions := initialPartition(g, starts)
 	costs := make([]int, len(starts))
 	for i, start := range starts {
@@ -59,15 +62,26 @@ func (a LSMCPP) Solve(problem Problem) (Solution, error) {
 		}
 		costs[i] = cost
 	}
+	if a.Trace != nil {
+		a.Trace.InitSeconds = secondsSince(stageStart)
+	}
 
+	stageStart = time.Now()
 	regions = a.improve(problem, regions, costs)
+	if a.Trace != nil {
+		a.Trace.SearchSeconds = secondsSince(stageStart)
+	}
 
 	if err := ValidatePartition(g, starts, regions); err != nil {
 		return Solution{}, fmt.Errorf("ls-mcpp produced an invalid partition: %w", err)
 	}
+	stageStart = time.Now()
 	walks, finalCosts, err := routeAllRegions(g, starts, regions, problem.ReturnToStart)
 	if err != nil {
 		return Solution{}, err
+	}
+	if a.Trace != nil {
+		a.Trace.RefineSeconds = secondsSince(stageStart)
 	}
 	solution := buildSolution(problem, walks, finalCosts)
 	if err := ValidateSolution(problem, solution); err != nil {
@@ -265,8 +279,19 @@ func (a LSMCPP) improve(problem Problem, initial []map[graph.VertexID]bool, init
 	bestMax, bestTotal := curMax, curTotal
 	rng := rand.New(rand.NewSource(problem.Seed))
 
-	for it := 0; it < iterations; it++ {
+	it := 0
+	stoppedByTime := false
+	if a.Trace != nil {
+		defer func() {
+			a.Trace.Iterations = it
+			a.Trace.IterationLimit = iterations
+			a.Trace.StoppedByTime = stoppedByTime
+			a.Trace.SurrogateMakespan = bestMax
+		}()
+	}
+	for ; it < iterations; it++ {
 		if it%16 == 0 && time.Now().After(deadline) {
+			stoppedByTime = true
 			break
 		}
 

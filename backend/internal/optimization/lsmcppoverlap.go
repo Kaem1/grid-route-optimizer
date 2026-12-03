@@ -15,6 +15,12 @@ import (
 type LSMCPPOverlap struct {
 	MaxIterations int
 	TimeLimit     time.Duration
+	// DisableBaseline turns off the inner disjoint LS-MCPP run and its
+	// candidate in the final choice, giving a pure overlap variant. The zero
+	// value keeps the hybrid behaviour used by the application.
+	DisableBaseline bool
+	// Trace, when non-nil, receives stage timings; it does not affect Solve.
+	Trace *SolveTrace
 }
 
 const (
@@ -172,6 +178,7 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 		}
 		seen[start] = true
 	}
+	stageStart := time.Now()
 	pathSearch := newOverlapPathSearch(g, starts)
 	startPaths := make([]shortestPaths, len(starts))
 	for i, start := range starts {
@@ -180,16 +187,30 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 	if reach := reachableFrom(g, starts); len(reach) != g.VertexCount() {
 		return Solution{}, fmt.Errorf("%d cell(s) are unreachable from every start point", g.VertexCount()-len(reach))
 	}
+	initSeconds := secondsSince(stageStart)
 
-	baseline, err := (LSMCPP{MaxIterations: a.MaxIterations, TimeLimit: a.TimeLimit}).Solve(problem)
-	if err != nil {
-		return Solution{}, fmt.Errorf("ls-mcpp baseline: %w", err)
-	}
-	bestWalks := make([][]graph.VertexID, len(baseline.Routes))
-	for i, route := range baseline.Routes {
-		bestWalks[i] = append([]graph.VertexID(nil), route.Vertices...)
+	var bestWalks [][]graph.VertexID
+	if !a.DisableBaseline {
+		stageStart = time.Now()
+		var baselineTrace *SolveTrace
+		if a.Trace != nil {
+			baselineTrace = &SolveTrace{}
+			a.Trace.Baseline = baselineTrace
+		}
+		baseline, err := (LSMCPP{MaxIterations: a.MaxIterations, TimeLimit: a.TimeLimit, Trace: baselineTrace}).Solve(problem)
+		if err != nil {
+			return Solution{}, fmt.Errorf("ls-mcpp baseline: %w", err)
+		}
+		bestWalks = make([][]graph.VertexID, len(baseline.Routes))
+		for i, route := range baseline.Routes {
+			bestWalks[i] = append([]graph.VertexID(nil), route.Vertices...)
+		}
+		if a.Trace != nil {
+			a.Trace.BaselineSeconds = secondsSince(stageStart)
+		}
 	}
 
+	stageStart = time.Now()
 	targets := initialPartition(g, starts)
 	walks := make([][]graph.VertexID, len(starts))
 	for i := range starts {
@@ -206,7 +227,10 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 	if topologyWalks != nil && overlapBetter(topologyWalks, walks) {
 		targets, walks = topologyTargets, topologyWalks
 	}
-
+	if a.Trace != nil {
+		a.Trace.InitSeconds = initSeconds + secondsSince(stageStart)
+	}
+	stageStart = time.Now()
 	iterations := a.MaxIterations
 	if iterations <= 0 {
 		iterations = lsmcppIterationsPerV * g.VertexCount()
@@ -223,7 +247,8 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 	}
 	deadline := time.Now().Add(limit)
 	rng := rand.New(rand.NewSource(problem.Seed))
-	for it := 0; it < iterations && len(starts) > 1 && time.Now().Before(deadline); it++ {
+	it := 0
+	for ; it < iterations && len(starts) > 1 && time.Now().Before(deadline); it++ {
 		donor := mostLoaded(rng, assignmentCosts(walks))
 		cells := sortedCells(g, targets[donor])
 		if len(cells) == 0 {
@@ -303,7 +328,13 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 			targets, walks = candidateTargets, candidateWalks
 		}
 	}
-
+	if a.Trace != nil {
+		a.Trace.SearchSeconds = secondsSince(stageStart)
+		a.Trace.Iterations = it
+		a.Trace.IterationLimit = iterations
+		a.Trace.StoppedByTime = it < iterations && len(starts) > 1
+	}
+	stageStart = time.Now()
 	// Transfer targets already visited by another walk, but only when
 	// rerouting the donor does not worsen the full lexicographic objective.
 	for i := range targets {
@@ -343,12 +374,27 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 	if err := ValidateSolution(problem, solution); err != nil {
 		return Solution{}, fmt.Errorf("ls-mcpp-overlap produced an invalid solution: %w", err)
 	}
-	if !overlapBetter(walks, bestWalks) {
-		walks = bestWalks
+	if a.Trace != nil {
+		a.Trace.PostSeconds = secondsSince(stageStart)
+		a.Trace.OwnMakespan, a.Trace.OwnTotal = summarize(assignmentCosts(walks))
+		a.Trace.Chosen = "own"
+		if bestWalks != nil {
+			a.Trace.BaselineMakespan, a.Trace.BaselineTotal = summarize(assignmentCosts(bestWalks))
+		}
 	}
+	if bestWalks != nil && !overlapBetter(walks, bestWalks) {
+		walks = bestWalks
+		if a.Trace != nil {
+			a.Trace.Chosen = "disjoint"
+		}
+	}
+	stageStart = time.Now()
 	walks, err = refineOverlapWalks(problem, walks)
 	if err != nil {
 		return Solution{}, fmt.Errorf("route refinement: %w", err)
+	}
+	if a.Trace != nil {
+		a.Trace.RefineSeconds = secondsSince(stageStart)
 	}
 	solution = buildSolution(problem, walks, assignmentCosts(walks))
 	if err := ValidateSolution(problem, solution); err != nil {

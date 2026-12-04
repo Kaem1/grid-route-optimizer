@@ -57,5 +57,38 @@ heurystyki. Jest wykorzystywany do uzupełniania metadanych starszych
 pomiarów bez ponownego wykonywania kosztownych eksperymentów.
 
 W trybie losowym seed określa zarówno planszę, jak i algorytm. Domyślne
-ustawienia obu algorytmów ograniczają czas ich pętli wyszukiwania, ale nie
+ustawienia algorytmów ograniczają czas ich pętli wyszukiwania, ale nie
 cały czas `Solve`. Overlap uruchamia również bazowy LS-MCPP.
+
+## Warianty używane w pracy
+
+| `-algorithm`            | Nazwa w pracy            | Opis |
+|-------------------------|--------------------------|------|
+| `ls-mcpp`               | wariant rozłączny        | spójne, rozłączne regiony robotów |
+| `ls-mcpp-overlap-pure`  | wariant z nakładaniem    | overlap bez wewnętrznego przebiegu LS-MCPP i bez kandydata rozłącznego (`DisableBaseline`) |
+| `ls-mcpp-overlap`       | wariant hybrydowy        | zachowanie domyślne aplikacji/API: overlap + przebieg rozłączny, wybór lepszego |
+
+Dodatkowe flagi trybu `experiment`:
+
+- `-time-limit 10s` – limit czasu pętli LNS (domyślnie 2 s, osobno dla każdego przebiegu LNS),
+- `-max-iterations n` – limit iteracji LNS (0 = domyślny, zależny od rozmiaru),
+- `-routes` – dołącza planszę i trasy do wyniku JSON (do rysunków).
+
+Wynik JSON zawiera też pole `trace` z czasami etapów (inicjalizacja, LNS,
+przetwarzanie końcowe, końcowe RouteRegion, wewnętrzny przebieg rozłączny),
+liczbą iteracji i – dla wariantu hybrydowego – informacją, który kandydat
+został wybrany.
+
+## Odtworzenie eksperymentów z pracy
+
+Skrypty w `experiments/` (Python 3 z `matplotlib`, `numpy`, `scipy`):
+
+```powershell
+python experiments\run.py main      # seria główna (limit 2 s)
+python experiments\run.py long      # seria z limitem 10 s dla 50/75/100
+python experiments\analyze.py       # tabele LaTeX, wykresy PDF, summary.json
+python experiments\routes.py 1      # rysunek tras (ziarno 1, bez powrotu)
+```
+
+Surowe wyniki trafiają do `experiments/results/*.jsonl`; przebiegi są
+wznawialne (pomiary już zapisane są pomijane).

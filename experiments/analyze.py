@@ -16,6 +16,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.ticker  # noqa: E402
 import numpy as np  # noqa: E402
 from scipy.stats import wilcoxon  # noqa: E402
 
@@ -263,7 +264,7 @@ def table_stages(data):
             lines.append(r"\addlinespace")
     write("stages.tex", r"""\begin{tabular}{@{}l c *{6}{S[table-format=2.2]} S[table-format=5.0] S[table-format=3.0]@{}}
 \toprule
-{Rozmiar} & {Wariant} & {Rozłączny} & {Inicjalizacja} & {LNS} & {Przetw. końc.} & {RouteRegion} & {Razem} & {Iteracje} & {Limit czasu [\%]} \\
+{Rozmiar} & {Wariant} & {\makecell{Przebieg\\rozłączny}} & {\makecell{Inicja-\\lizacja}} & {LNS} & {\makecell{Przetw.\\końcowe}} & {\makecell{Route-\\Region}} & {Razem} & {Iteracje} & {\makecell{Limit\\czasu [\%]}} \\
 \midrule
 """ + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
 
@@ -310,6 +311,7 @@ def table_long(main, long):
     lines, summary = [], {}
     for s in (50, 75, 100):
         board = f"random-{s}"
+        first = True
         for a in VARIANTS:
             short = series(long, board, False, a)
             seeds = sorted(short)
@@ -325,27 +327,29 @@ def table_long(main, long):
             it10 = series(long, board, False, a, lambda r: r["trace"]["iterations"])
             diff = np.array([short[x] - base[x] for x in seeds], float)
             p = wilcoxon_p(diff)
-            cells = [random_label(s) if a == R else "", SHORT[a], str(len(seeds)),
+            cells = [random_label(s) if first else "", SHORT[a],
                      num(mean(base[x] for x in seeds)), num(mean(short[x] for x in seeds)),
                      num(100 * mean(gap2[x] for x in seeds)), num(100 * mean(gap10[x] for x in seeds)),
                      diff_cell(diff), pval(p),
-                     num(mean(t2[x] for x in seeds)), num(mean(t10[x] for x in seeds)),
+                     num(mean(t10[x] for x in seeds)),
                      num(mean(it2[x] for x in seeds), 0), num(mean(it10[x] for x in seeds), 0)]
+            first = False
             lines.append(" & ".join(cells) + r" \\")
             summary[f"{board}|{SHORT[a]}"] = {
+                "n": len(seeds),
                 "m2": mean(base[x] for x in seeds), "m10": mean(short[x] for x in seeds),
                 "gap2": 100 * mean(gap2[x] for x in seeds), "gap10": 100 * mean(gap10[x] for x in seeds),
                 "t2": mean(t2[x] for x in seeds), "t10": mean(t10[x] for x in seeds),
                 "it2": mean(it2[x] for x in seeds), "it10": mean(it10[x] for x in seeds),
                 "p": p, "diff": float(diff.mean()), "ci": bootstrap_ci(diff),
             }
-        if s != 100:
+        if s != 100 and not first:
             lines.append(r"\addlinespace")
-    write("long_limit.tex", r"""\begin{tabular}{@{}l c S[table-format=2.0] *{2}{S[table-format=4.1]} *{2}{S[table-format=3.1]} l l *{2}{S[table-format=3.1]} *{2}{S[table-format=6.0]}@{}}
+    write("long_limit.tex", r"""\begin{tabular}{@{}l c *{2}{S[table-format=4.1]} *{2}{S[table-format=3.1]} l l S[table-format=3.1] *{2}{S[table-format=4.0]}@{}}
 \toprule
-& & & \multicolumn{2}{c}{$\overline{M}$} & \multicolumn{2}{c}{\emph{gap} [\%]} & & & \multicolumn{2}{c}{Czas [s]} & \multicolumn{2}{c}{Iteracje LNS} \\
-\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){10-11}\cmidrule(l){12-13}
-{Rozmiar} & {Wariant} & {Próby} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} & {$\overline{\Delta M}$ [95\% CI]} & {$p$} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} \\
+& & \multicolumn{2}{c}{$\overline{M}$} & \multicolumn{2}{c}{\emph{gap} [\%]} & & & {Czas [s]} & \multicolumn{2}{c}{Iteracje LNS} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){10-11}
+{Rozmiar} & {Wariant} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} & {$\overline{\Delta M}$ [95\% CI]} & {$p$} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} \\
 \midrule
 """ + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
     return summary
@@ -378,14 +382,16 @@ def plot_random(data, field, scale, ylabel, name, log=False):
                            s=8, color=COLORS[a], alpha=0.35, linewidths=0)
                 xs.append(x)
                 means.append(mean(values))
-                sds.append(sd(values))
-            ax.errorbar(xs, means, yerr=sds, color=COLORS[a], marker=MARKERS[a], capsize=3,
+                # On a log axis SD whiskers can reach zero; show the range instead.
+                sds.append((mean(values) - min(values), max(values) - mean(values)) if log else (sd(values), sd(values)))
+            ax.errorbar(xs, means, yerr=np.array(sds).T, color=COLORS[a], marker=MARKERS[a], capsize=3,
                         linestyle="-", linewidth=1.2, label=LABELS[a])
         ax.set_xticks(range(len(SIZES)), [f"{s}×{s}" for s in SIZES])
         ax.set_xlabel("Rozmiar planszy")
         ax.set_title("Z powrotem do startu" if closed else "Bez powrotu")
         if log:
             ax.set_yscale("log")
+            ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
         else:
             comma(ax)
     axes[0].set_ylabel(ylabel)

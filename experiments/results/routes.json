@@ -1,0 +1,19 @@
+{
+ "seed": 1,
+ "return": false,
+ "ls-mcpp": {
+  "makespan": 97,
+  "total_length": 97,
+  "shared_vertices": 0
+ },
+ "ls-mcpp-overlap-pure": {
+  "makespan": 47,
+  "total_length": 94,
+  "shared_vertices": 1
+ },
+ "ls-mcpp-overlap": {
+  "makespan": 47,
+  "total_length": 94,
+  "shared_vertices": 1
+ }
+}

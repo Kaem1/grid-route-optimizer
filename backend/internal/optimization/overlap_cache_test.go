@@ -53,9 +53,6 @@ func TestOverlapPathCachePreservesBFSAndRouteOrder(t *testing.T) {
 					t.Fatalf("repeat=%d closed=%t: cached route %v differs from %v", repeat, closed, got, want)
 				}
 			}
-			if len(routeSearch.cache) == 0 {
-				t.Fatal("repeated routes did not populate the BFS cache")
-			}
 		}
 	}
 }

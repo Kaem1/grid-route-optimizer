@@ -50,6 +50,14 @@ type overlapPathSearch struct {
 	parentIndex []int
 	queue       []int
 	stamp       uint32
+
+	// Stamped index sets: a vertex i belongs to the current target
+	// (candidate) set when targetMark[i] == targetStamp.
+	targetMark     []uint32
+	targetStamp    uint32
+	candidateMark  []uint32
+	candidateStamp uint32
+	pathBuffer     []int
 }
 
 func newOverlapPathSearch(g *graph.Graph, starts []graph.VertexID) *overlapPathSearch {
@@ -210,6 +218,96 @@ func (s *overlapPathSearch) ensureIndex() {
 	}
 	s.seen = make([]uint32, len(s.ids))
 	s.parentIndex = make([]int, len(s.ids))
+	s.targetMark = make([]uint32, len(s.ids))
+	s.candidateMark = make([]uint32, len(s.ids))
+}
+
+func nextStamp(mark []uint32, stamp *uint32) uint32 {
+	*stamp++
+	if *stamp == 0 {
+		clear(mark)
+		*stamp = 1
+	}
+	return *stamp
+}
+
+// beginSearch starts a new early-exit BFS from source and returns its stamp.
+func (s *overlapPathSearch) beginSearch(source int) uint32 {
+	stamp := nextStamp(s.seen, &s.stamp)
+	s.seen[source] = stamp
+	return stamp
+}
+
+// nearestMarked is the index form of nearestTarget: it returns the first
+// vertex in BFS order from source whose targetMark equals targetStamp (the
+// source itself is not tested), or -1. Parents are left in parentIndex.
+func (s *overlapPathSearch) nearestMarked(source int) int {
+	stamp := s.beginSearch(source)
+	mark, want := s.targetMark, s.targetStamp
+	queue := append(s.queue[:0], source)
+	found := -1
+	for head := 0; head < len(queue) && found < 0; head++ {
+		current := queue[head]
+		for _, next := range s.adjacency[current] {
+			if s.seen[next] == stamp {
+				continue
+			}
+			s.seen[next] = stamp
+			s.parentIndex[next] = current
+			queue = append(queue, next)
+			if mark[next] == want {
+				found = next
+				break
+			}
+		}
+	}
+	s.queue = queue
+	return found
+}
+
+// appendShortestPathIndex appends to walk the BFS shortest path from source
+// (excluded) to target (included), identical to following the parents of a
+// full BFS tree rooted at source. It reports false when target is unreachable.
+func (s *overlapPathSearch) appendShortestPathIndex(walk []graph.VertexID, source, target int) ([]graph.VertexID, bool) {
+	if source != target {
+		stamp := s.beginSearch(source)
+		queue := append(s.queue[:0], source)
+		found := false
+		for head := 0; head < len(queue) && !found; head++ {
+			current := queue[head]
+			for _, next := range s.adjacency[current] {
+				if s.seen[next] == stamp {
+					continue
+				}
+				s.seen[next] = stamp
+				s.parentIndex[next] = current
+				queue = append(queue, next)
+				if next == target {
+					found = true
+					break
+				}
+			}
+		}
+		s.queue = queue
+		if !found {
+			return walk, false
+		}
+	}
+	return s.appendParentPath(walk, source, target), true
+}
+
+// appendParentPath appends the parentIndex chain from source (excluded) to
+// target (included) in forward order.
+func (s *overlapPathSearch) appendParentPath(walk []graph.VertexID, source, target int) []graph.VertexID {
+	path := s.pathBuffer[:0]
+	for vertex := target; vertex != source; vertex = s.parentIndex[vertex] {
+		path = append(path, vertex)
+	}
+	for i := len(path) - 1; i >= 0; i-- {
+		walk = append(walk, s.ids[path[i]])
+	}
+	s.pathBuffer = path
+	return walk
 }
 
 func (s *overlapPathSearch) cachedPaths(start graph.VertexID) (shortestPaths, bool) {
@@ -332,7 +430,12 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 				}
 			}
 		}
-		candidateTargets := cloneRegions(targets)
+		// Copy-on-write: only the donor and the agents receiving fragment
+		// targets get private copies; the other target sets are shared.
+		candidateTargets := append([]map[graph.VertexID]bool(nil), targets...)
+		ownedTargets := make([]bool, len(targets))
+		candidateTargets[donor] = copyTargets(targets[donor])
+		ownedTargets[donor] = true
 		candidateWalks := append([][]graph.VertexID(nil), walks...)
 		for _, v := range fragment {
 			delete(candidateTargets[donor], v)
@@ -372,6 +475,10 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 			}
 			if bestAgent < 0 {
 				return Solution{}, fmt.Errorf("no agent can reach target %q", v)
+			}
+			if !ownedTargets[bestAgent] {
+				candidateTargets[bestAgent] = copyTargets(candidateTargets[bestAgent])
+				ownedTargets[bestAgent] = true
 			}
 			candidateTargets[bestAgent][v] = true
 			candidateWalks = bestWalks
@@ -929,19 +1036,24 @@ func overlapBetter(a, b [][]graph.VertexID) bool {
 }
 
 func overlapCount(walks [][]graph.VertexID) int {
-	seen := make(map[graph.VertexID]bool)
-	overlaps := 0
+	// lastWalk[v] is 1 + the index of the last walk that visited v, so a
+	// single map replaces the per-walk visited sets.
+	size := 0
 	for _, walk := range walks {
-		visited := make(map[graph.VertexID]bool)
+		size += len(walk)
+	}
+	lastWalk := make(map[graph.VertexID]int, size)
+	overlaps := 0
+	for w, walk := range walks {
 		for _, v := range walk {
-			if visited[v] {
+			last := lastWalk[v]
+			if last == w+1 {
 				continue
 			}
-			visited[v] = true
-			if seen[v] {
+			if last != 0 {
 				overlaps++
 			}
-			seen[v] = true
+			lastWalk[v] = w + 1
 		}
 	}
 	return overlaps
@@ -974,104 +1086,165 @@ type overlapRoutePlan struct {
 	segments []overlapRouteSegment
 }
 
-func (s *overlapPathSearch) overlapSegmentPaths(start graph.VertexID, remaining, candidates map[graph.VertexID]bool) (graph.VertexID, int, map[graph.VertexID]graph.VertexID, map[graph.VertexID]int, bool) {
-	parents := make(map[graph.VertexID]graph.VertexID)
-	candidateRanks := make(map[graph.VertexID]int, len(candidates))
-	seen := map[graph.VertexID]bool{start: true}
-	queue := []graph.VertexID{start}
-	if candidates[start] {
-		candidateRanks[start] = 0
+// overlapSegmentPaths runs a BFS from source until the first vertex in the
+// target set (targetMark), recording the discovery rank of every candidate
+// (candidateMark) met on the way. Parents are left in parentIndex.
+func (s *overlapPathSearch) overlapSegmentPaths(source int) (int, int, map[graph.VertexID]int) {
+	stamp := s.beginSearch(source)
+	targetMark, targetStamp := s.targetMark, s.targetStamp
+	candidateMark, candidateStamp := s.candidateMark, s.candidateStamp
+	candidateRanks := make(map[graph.VertexID]int)
+	if candidateMark[source] == candidateStamp {
+		candidateRanks[s.ids[source]] = 0
 	}
+	queue := append(s.queue[:0], source)
 	for head := 0; head < len(queue); head++ {
-		for _, next := range s.neighbors[queue[head]] {
-			if seen[next] {
+		current := queue[head]
+		for _, next := range s.adjacency[current] {
+			if s.seen[next] == stamp {
 				continue
 			}
-			seen[next] = true
-			parents[next] = queue[head]
+			s.seen[next] = stamp
+			s.parentIndex[next] = current
 			queue = append(queue, next)
 			rank := len(queue) - 1
-			if candidates[next] {
-				candidateRanks[next] = rank
+			if candidateMark[next] == candidateStamp {
+				candidateRanks[s.ids[next]] = rank
 			}
-			if remaining[next] {
-				return next, rank, parents, candidateRanks, true
+			if targetMark[next] == targetStamp {
+				s.queue = queue
+				return next, rank, candidateRanks
 			}
 		}
 	}
-	return "", 0, parents, candidateRanks, false
+	s.queue = queue
+	return -1, 0, candidateRanks
 }
 
-func (s *overlapPathSearch) candidateRanksFrom(start graph.VertexID, candidates map[graph.VertexID]bool) map[graph.VertexID]int {
-	ranks := make(map[graph.VertexID]int, len(candidates))
-	if len(candidates) == 0 {
+// candidateRanksFrom records the BFS discovery rank from source of every
+// vertex in the candidate set (candidateMark), stopping once all candidateCount
+// candidates have been found.
+func (s *overlapPathSearch) candidateRanksFrom(source, candidateCount int) map[graph.VertexID]int {
+	ranks := make(map[graph.VertexID]int, candidateCount)
+	if candidateCount == 0 {
 		return ranks
 	}
-	seen := map[graph.VertexID]bool{start: true}
-	queue := []graph.VertexID{start}
+	stamp := s.beginSearch(source)
+	candidateMark, candidateStamp := s.candidateMark, s.candidateStamp
+	queue := append(s.queue[:0], source)
 	found := 0
-	if candidates[start] {
-		ranks[start] = 0
+	if candidateMark[source] == candidateStamp {
+		ranks[s.ids[source]] = 0
 		found++
 	}
-	for head := 0; head < len(queue) && found < len(candidates); head++ {
-		for _, next := range s.neighbors[queue[head]] {
-			if seen[next] {
+	for head := 0; head < len(queue) && found < candidateCount; head++ {
+		for _, next := range s.adjacency[queue[head]] {
+			if s.seen[next] == stamp {
 				continue
 			}
-			seen[next] = true
+			s.seen[next] = stamp
 			queue = append(queue, next)
-			if candidates[next] {
-				ranks[next] = len(queue) - 1
+			if candidateMark[next] == candidateStamp {
+				ranks[s.ids[next]] = len(queue) - 1
 				found++
 			}
 		}
 	}
+	s.queue = queue
 	return ranks
 }
 
+// segmentMatchesParents reports whether walk[startIndex..endIndex] equals
+// the parentIndex chain from source to target.
+func (s *overlapPathSearch) segmentMatchesParents(walk []graph.VertexID, startIndex, endIndex, source, target int) bool {
+	length := 0
+	for vertex := target; vertex != source; vertex = s.parentIndex[vertex] {
+		length++
+	}
+	if length != endIndex-startIndex {
+		return false
+	}
+	position := endIndex
+	for vertex := target; ; vertex = s.parentIndex[vertex] {
+		if walk[position] != s.ids[vertex] {
+			return false
+		}
+		if vertex == source {
+			return true
+		}
+		position--
+	}
+}
+
 func buildOverlapRoutePlan(pathSearch *overlapPathSearch, start graph.VertexID, targets map[graph.VertexID]bool, walk, candidates []graph.VertexID) *overlapRoutePlan {
-	remaining := copyTargets(targets)
-	delete(remaining, start)
-	candidateSet := make(map[graph.VertexID]bool, len(candidates))
+	s := pathSearch
+	s.ensureIndex()
+	startIndex, startKnown := s.index[start]
+	if !startKnown {
+		return nil
+	}
+	targetStamp := nextStamp(s.targetMark, &s.targetStamp)
+	remaining := 0
+	for v := range targets {
+		if v == start {
+			continue
+		}
+		i, ok := s.index[v]
+		if !ok {
+			return nil
+		}
+		if s.targetMark[i] != targetStamp {
+			s.targetMark[i] = targetStamp
+			remaining++
+		}
+	}
+	candidateStamp := nextStamp(s.candidateMark, &s.candidateStamp)
+	candidateCount := 0
 	for _, candidate := range candidates {
-		candidateSet[candidate] = true
+		if i, ok := s.index[candidate]; ok && s.candidateMark[i] != candidateStamp {
+			s.candidateMark[i] = candidateStamp
+			candidateCount++
+		}
 	}
 
 	plan := &overlapRoutePlan{}
-	current := start
+	current := startIndex
 	walkPosition := 0
-	for len(remaining) > 0 {
-		target, targetRank, parents, candidateRanks, found := pathSearch.overlapSegmentPaths(current, remaining, candidateSet)
-		if !found {
+	for remaining > 0 {
+		target, targetRank, candidateRanks := s.overlapSegmentPaths(current)
+		if target < 0 {
 			return nil
 		}
+		targetID := s.ids[target]
 
 		end := walkPosition + 1
-		for end < len(walk) && walk[end] != target {
+		for end < len(walk) && walk[end] != targetID {
 			end++
 		}
-		if end == len(walk) || !overlapSegmentMatchesPath(walk, walkPosition, end, current, target, parents) {
+		if end == len(walk) || !s.segmentMatchesParents(walk, walkPosition, end, current, target) {
 			return nil
 		}
 		plan.segments = append(plan.segments, overlapRouteSegment{
 			startIndex:     walkPosition,
-			source:         current,
+			source:         s.ids[current],
 			targetRank:     targetRank,
 			hasTarget:      true,
 			candidateRanks: candidateRanks,
 		})
 		for _, vertex := range walk[walkPosition+1 : end+1] {
-			delete(remaining, vertex)
+			if i, ok := s.index[vertex]; ok && s.targetMark[i] == targetStamp {
+				s.targetMark[i] = 0
+				remaining--
+			}
 		}
 		current = target
 		walkPosition = end
 	}
 
-	candidateRanks := pathSearch.candidateRanksFrom(current, candidateSet)
+	candidateRanks := s.candidateRanksFrom(current, candidateCount)
 	plan.segments = append(plan.segments, overlapRouteSegment{
 		startIndex:     walkPosition,
-		source:         current,
+		source:         s.ids[current],
 		candidateRanks: candidateRanks,
 	})
 	return plan
@@ -1084,13 +1257,8 @@ func (plan *overlapRoutePlan) addTarget(pathSearch *overlapPathSearch, start gra
 			continue
 		}
 
-		remaining := copyTargets(targets)
-		remaining[added] = true
 		prefix := append([]graph.VertexID(nil), walk[:segment.startIndex+1]...)
-		for _, vertex := range prefix {
-			delete(remaining, vertex)
-		}
-		return appendOverlapSuffix(pathSearch, prefix, segment.source, remaining, start, closed)
+		return appendOverlapSuffixAdding(pathSearch, prefix, segment.source, targets, added, start, closed)
 	}
 
 	updatedTargets := copyTargets(targets)
@@ -1174,50 +1342,125 @@ func appendOverlapSuffix(pathSearch *overlapPathSearch, prefix []graph.VertexID,
 		return nil, err
 	}
 	result := append(prefix, suffix[1:]...)
-	if closed && result[len(result)-1] != start {
-		paths := pathSearch.pathsFrom(result[len(result)-1])
-		if _, ok := paths.distance[start]; !ok {
-			return nil, fmt.Errorf("start %q unreachable from %q", start, result[len(result)-1])
-		}
-		if err := appendShortestPathFromParents(&result, start, paths.parent); err != nil {
-			return nil, err
-		}
-	}
-	return result, nil
+	return pathSearch.closeWalk(result, start, closed)
 }
 
-func overlapWalkWithSearch(pathSearch *overlapPathSearch, start graph.VertexID, targets map[graph.VertexID]bool, closed bool) ([]graph.VertexID, error) {
-	remaining := copyTargets(targets)
-	delete(remaining, start)
-	walk := []graph.VertexID{start}
-	for len(remaining) > 0 {
-		current := walk[len(walk)-1]
-		found, parent, foundTarget := pathSearch.nearestTarget(current, remaining)
-		if !foundTarget {
-			return nil, fmt.Errorf("target unreachable from start %q", start)
+// appendOverlapSuffixAdding is appendOverlapSuffix with the remaining
+// targets given as (targets ∪ {added}) \ prefix, without building that map.
+func appendOverlapSuffixAdding(pathSearch *overlapPathSearch, prefix []graph.VertexID, current graph.VertexID, targets map[graph.VertexID]bool, added, start graph.VertexID, closed bool) ([]graph.VertexID, error) {
+	s := pathSearch
+	stamp, remaining, ok := s.markTargets(targets, current)
+	if ok {
+		if i, known := s.index[added]; !known {
+			ok = false
+		} else if i != s.index[current] && s.targetMark[i] != stamp {
+			s.targetMark[i] = stamp
+			remaining++
 		}
-		path := []graph.VertexID{}
-		for vertex := found; vertex != current; vertex = parent[vertex] {
+	}
+	if !ok {
+		return nil, fmt.Errorf("target unreachable from start %q", current)
+	}
+	for _, vertex := range prefix {
+		if i, known := s.index[vertex]; known && s.targetMark[i] == stamp {
+			s.targetMark[i] = 0
+			remaining--
+		}
+	}
+	var result []graph.VertexID
+	found := false
+	if currentIndex, known := s.index[current]; known || remaining == 0 {
+		result, _, found = s.followMarked(prefix, currentIndex, stamp, remaining)
+	}
+	if !found {
+		return nil, fmt.Errorf("target unreachable from start %q", current)
+	}
+	return s.closeWalk(result, start, closed)
+}
+
+// closeWalk appends the shortest path back to start when closed.
+func (s *overlapPathSearch) closeWalk(walk []graph.VertexID, start graph.VertexID, closed bool) ([]graph.VertexID, error) {
+	if !closed || walk[len(walk)-1] == start {
+		return walk, nil
+	}
+	last := walk[len(walk)-1]
+	lastIndex, lastKnown := s.index[last]
+	startIndex, startKnown := s.index[start]
+	reachable := false
+	if lastKnown && startKnown {
+		walk, reachable = s.appendShortestPathIndex(walk, lastIndex, startIndex)
+	}
+	if !reachable {
+		return nil, fmt.Errorf("start %q unreachable from %q", start, last)
+	}
+	return walk, nil
+}
+
+// markTargets loads targets \ {start} into the stamped target set. It
+// reports false when a target is not a graph vertex or start is unknown
+// while targets remain (both make the walk impossible).
+func (s *overlapPathSearch) markTargets(targets map[graph.VertexID]bool, start graph.VertexID) (uint32, int, bool) {
+	s.ensureIndex()
+	stamp := nextStamp(s.targetMark, &s.targetStamp)
+	_, startKnown := s.index[start]
+	remaining := 0
+	for v := range targets {
+		if v == start {
+			continue
+		}
+		i, ok := s.index[v]
+		if !ok || !startKnown {
+			return stamp, 0, false
+		}
+		if s.targetMark[i] != stamp {
+			s.targetMark[i] = stamp
+			remaining++
+		}
+	}
+	return stamp, remaining, true
+}
+
+// followMarked extends walk (ending at vertex index current) by repeatedly
+// following the BFS shortest path to the nearest marked target, unmarking
+// targets passed in transit. It returns the final vertex index.
+func (s *overlapPathSearch) followMarked(walk []graph.VertexID, current int, stamp uint32, remaining int) ([]graph.VertexID, int, bool) {
+	for remaining > 0 {
+		found := s.nearestMarked(current)
+		if found < 0 {
+			return walk, current, false
+		}
+		path := s.pathBuffer[:0]
+		for vertex := found; vertex != current; vertex = s.parentIndex[vertex] {
 			path = append(path, vertex)
 		}
 		for i := len(path) - 1; i >= 0; i-- {
-			walk = append(walk, path[i])
-			delete(remaining, path[i])
+			vertex := path[i]
+			walk = append(walk, s.ids[vertex])
+			if s.targetMark[vertex] == stamp {
+				s.targetMark[vertex] = 0
+				remaining--
+			}
 		}
+		s.pathBuffer = path
+		current = found
 	}
-	if closed && walk[len(walk)-1] != start {
-		current := walk[len(walk)-1]
-		paths := pathSearch.pathsFrom(current)
-		if _, ok := paths.distance[start]; !ok {
-			return nil, fmt.Errorf("start %q unreachable from %q", start, current)
-		}
-		path := []graph.VertexID{}
-		for v := start; v != current; v = paths.parent[v] {
-			path = append(path, v)
-		}
-		for i := len(path) - 1; i >= 0; i-- {
-			walk = append(walk, path[i])
-		}
+	return walk, current, true
+}
+
+// overlapWalkWithSearch repeatedly follows a BFS shortest path to the
+// nearest remaining target, removing targets passed in transit. Target
+// membership is kept as a stamped index set, which is equivalent to the
+// map-based formulation but avoids hashing in the BFS inner loop.
+func overlapWalkWithSearch(pathSearch *overlapPathSearch, start graph.VertexID, targets map[graph.VertexID]bool, closed bool) ([]graph.VertexID, error) {
+	s := pathSearch
+	stamp, remaining, ok := s.markTargets(targets, start)
+	if !ok {
+		return nil, fmt.Errorf("target unreachable from start %q", start)
 	}
-	return walk, nil
+	walk := []graph.VertexID{start}
+	walk, _, found := s.followMarked(walk, s.index[start], stamp, remaining)
+	if !found {
+		return nil, fmt.Errorf("target unreachable from start %q", start)
+	}
+	return s.closeWalk(walk, start, closed)
 }

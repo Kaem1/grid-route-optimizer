@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"sort"
 	"time"
 
 	"grid-route-optimizer/internal/graph"
@@ -40,6 +41,15 @@ type overlapPathSearch struct {
 	uses      map[graph.VertexID]int
 	lru       *list.List
 	capacity  int
+
+	// Index-based buffers for the early-exit nearest-target search.
+	index       map[graph.VertexID]int
+	ids         []graph.VertexID
+	adjacency   [][]int
+	seen        []uint32
+	parentIndex []int
+	queue       []int
+	stamp       uint32
 }
 
 func newOverlapPathSearch(g *graph.Graph, starts []graph.VertexID) *overlapPathSearch {
@@ -111,46 +121,95 @@ func (s *overlapPathSearch) compute(start graph.VertexID) shortestPaths {
 	return paths
 }
 
+// nearestTarget returns the first remaining target in BFS order from start
+// together with the parents along the path to it. The early-exit search
+// visits vertices in the same order as a full BFS tree, so the result is
+// identical to scanning a cached tree, but it touches only the vertices
+// closer than the target.
 func (s *overlapPathSearch) nearestTarget(start graph.VertexID, remaining map[graph.VertexID]bool) (graph.VertexID, map[graph.VertexID]graph.VertexID, bool) {
-	if paths, ok := s.cachedPaths(start); ok {
-		for _, vertex := range paths.order {
-			if vertex != start && remaining[vertex] {
-				return vertex, paths.parent, true
-			}
-		}
-		return "", paths.parent, false
+	s.ensureIndex()
+	source, ok := s.index[start]
+	if !ok {
+		return "", nil, false
 	}
-
-	s.uses[start]++
-	if s.uses[start] >= 3 {
-		// Promote frequently reused sources to full BFS trees; uncommon
-		// sources retain the original early-exit traversal.
-		paths := s.pathsFrom(start)
-		for _, vertex := range paths.order {
-			if vertex != start && remaining[vertex] {
-				return vertex, paths.parent, true
-			}
-		}
-		return "", paths.parent, false
+	s.stamp++
+	if s.stamp == 0 {
+		clear(s.seen)
+		s.stamp = 1
 	}
-
-	parent := make(map[graph.VertexID]graph.VertexID)
-	seen := map[graph.VertexID]bool{start: true}
-	queue := []graph.VertexID{start}
-	for head := 0; head < len(queue); head++ {
-		for _, next := range s.neighbors[queue[head]] {
-			if seen[next] {
+	s.seen[source] = s.stamp
+	queue := append(s.queue[:0], source)
+	found := -1
+	for head := 0; head < len(queue) && found < 0; head++ {
+		current := queue[head]
+		for _, next := range s.adjacency[current] {
+			if s.seen[next] == s.stamp {
 				continue
 			}
-			seen[next] = true
-			parent[next] = queue[head]
+			s.seen[next] = s.stamp
+			s.parentIndex[next] = current
 			queue = append(queue, next)
-			if remaining[next] {
-				return next, parent, true
+			if remaining[s.ids[next]] {
+				found = next
+				break
 			}
 		}
 	}
-	return "", parent, false
+	s.queue = queue
+	if found < 0 {
+		return "", nil, false
+	}
+	parent := make(map[graph.VertexID]graph.VertexID)
+	for vertex := found; vertex != source; vertex = s.parentIndex[vertex] {
+		parent[s.ids[vertex]] = s.ids[s.parentIndex[vertex]]
+	}
+	return s.ids[found], parent, true
+}
+
+// indexBFS fills distance and parent (both indexed by vertex index) with a
+// BFS tree from source, visiting neighbours in the same order as compute.
+// Unreachable vertices get distance -1 and parent -1.
+func (s *overlapPathSearch) indexBFS(source int, distance, parent []int32) {
+	for i := range distance {
+		distance[i] = -1
+		parent[i] = -1
+	}
+	distance[source] = 0
+	queue := append(s.queue[:0], source)
+	for head := 0; head < len(queue); head++ {
+		current := queue[head]
+		for _, next := range s.adjacency[current] {
+			if distance[next] >= 0 {
+				continue
+			}
+			distance[next] = distance[current] + 1
+			parent[next] = int32(current)
+			queue = append(queue, next)
+		}
+	}
+	s.queue = queue
+}
+
+func (s *overlapPathSearch) ensureIndex() {
+	if s.index != nil {
+		return
+	}
+	s.index = make(map[graph.VertexID]int, len(s.neighbors))
+	for id := range s.neighbors {
+		s.ids = append(s.ids, id)
+	}
+	sort.Slice(s.ids, func(i, j int) bool { return s.ids[i] < s.ids[j] })
+	for i, id := range s.ids {
+		s.index[id] = i
+	}
+	s.adjacency = make([][]int, len(s.ids))
+	for i, id := range s.ids {
+		for _, next := range s.neighbors[id] {
+			s.adjacency[i] = append(s.adjacency[i], s.index[next])
+		}
+	}
+	s.seen = make([]uint32, len(s.ids))
+	s.parentIndex = make([]int, len(s.ids))
 }
 
 func (s *overlapPathSearch) cachedPaths(start graph.VertexID) (shortestPaths, bool) {
@@ -611,16 +670,47 @@ func optimizeOverlapWalkWithSearch(g *graph.Graph, start graph.VertexID, targets
 	for i, node := range nodes {
 		nodeIndex[node] = i
 	}
+	pathSearch.ensureIndex()
+	vertexCount := len(pathSearch.ids)
+	nodeVertex := make([]int, len(nodes))
+	for i, node := range nodes {
+		nodeVertex[i] = pathSearch.index[node]
+	}
 	distances := make([][]int, len(nodes))
-	parents := make(map[graph.VertexID]map[graph.VertexID]graph.VertexID, len(nodes))
-	for i, from := range nodes {
-		paths := pathSearch.pathsFrom(from)
+	parentRows := make([]int32, len(nodes)*vertexCount)
+	distanceRow := make([]int32, vertexCount)
+	for i := range nodes {
+		parentRow := parentRows[i*vertexCount : (i+1)*vertexCount]
+		pathSearch.indexBFS(nodeVertex[i], distanceRow, parentRow)
 		row := make([]int, len(nodes))
-		for j, to := range nodes {
-			row[j] = paths.distance[to]
+		for j := range nodes {
+			if d := distanceRow[nodeVertex[j]]; d > 0 {
+				row[j] = int(d)
+			}
 		}
 		distances[i] = row
-		parents[from] = paths.parent
+	}
+	appendPath := func(walk *[]graph.VertexID, target graph.VertexID) error {
+		current := (*walk)[len(*walk)-1]
+		if current == target {
+			return nil
+		}
+		from := nodeIndex[current]
+		parentRow := parentRows[from*vertexCount : (from+1)*vertexCount]
+		source, vertex := nodeVertex[from], pathSearch.index[target]
+		path := make([]graph.VertexID, 0)
+		for vertex != source {
+			previous := parentRow[vertex]
+			if previous < 0 {
+				return fmt.Errorf("target %q unreachable from %q", target, current)
+			}
+			path = append(path, pathSearch.ids[vertex])
+			vertex = int(previous)
+		}
+		for i := len(path) - 1; i >= 0; i-- {
+			*walk = append(*walk, path[i])
+		}
+		return nil
 	}
 	distance := func(from, to graph.VertexID) int {
 		return distances[nodeIndex[from]][nodeIndex[to]]
@@ -662,7 +752,7 @@ func optimizeOverlapWalkWithSearch(g *graph.Graph, start graph.VertexID, targets
 		if !remaining[target] {
 			continue
 		}
-		if err := appendShortestPathFromParents(&result, target, parents[result[len(result)-1]]); err != nil {
+		if err := appendPath(&result, target); err != nil {
 			return nil, err
 		}
 		for _, v := range result {
@@ -673,7 +763,7 @@ func optimizeOverlapWalkWithSearch(g *graph.Graph, start graph.VertexID, targets
 		return nil, fmt.Errorf("route order left %d target(s) uncovered", len(remaining))
 	}
 	if closed && result[len(result)-1] != start {
-		if err := appendShortestPathFromParents(&result, start, parents[result[len(result)-1]]); err != nil {
+		if err := appendPath(&result, start); err != nil {
 			return nil, err
 		}
 	}

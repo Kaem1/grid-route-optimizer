@@ -54,7 +54,18 @@ def load(name):
     path = RESULTS / f"{name}.jsonl"
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    # LB is recomputed after the parity fix (closed walks have even length);
+    # the algorithms do not use LB, so only the metric needs updating.
+    lb_path = RESULTS / "lb.jsonl"
+    if name != "lb" and lb_path.exists():
+        bounds = {(r["board"], r["seed"], r["return"]): r["lower_bound"] for r in load("lb")}
+        for r in rows:
+            lb = bounds.get((r["board"], r["seed"], r["return"]))
+            if lb is not None:
+                r["lower_bound"] = lb
+                r["gap"] = (r["makespan"] - lb) / lb if lb > 0 else 0.0
+    return rows
 
 
 def index(rows):

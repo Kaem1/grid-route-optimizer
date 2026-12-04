@@ -13,6 +13,9 @@ func LowerBoundGlobal(problem Problem) int {
 		return 0
 	}
 	n := g.VertexCount()
+	if allVerticesAreStarts(n, problem.StartPoints) {
+		return 0
+	}
 
 	_, dist := graph.MultiSourceBFS(g, problem.StartPoints)
 
@@ -23,7 +26,21 @@ func LowerBoundGlobal(problem Problem) int {
 	if pb := globalParityLowerBound(g, k, problem.ReturnToStart); pb > bound {
 		bound = pb
 	}
+	// Closed walks on a bipartite grid graph always have even length.
+	if problem.ReturnToStart && bound%2 != 0 {
+		bound++
+	}
 	return bound
+}
+
+// allVerticesAreStarts reports whether every vertex already holds a robot,
+// in which case empty routes cover the board and the optimum is 0.
+func allVerticesAreStarts(n int, starts []graph.VertexID) bool {
+	distinct := make(map[graph.VertexID]struct{}, len(starts))
+	for _, s := range starts {
+		distinct[s] = struct{}{}
+	}
+	return len(distinct) >= n
 }
 
 // countingLowerBound: with return, ceil(N/k) rounded up to even (closed

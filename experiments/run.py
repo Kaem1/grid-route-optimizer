@@ -5,6 +5,7 @@ przerwany przebieg mozna wznowic - wykonane pomiary sa pomijane.
 
     python experiments/run.py main      # glowna seria (limit LNS 2 s)
     python experiments/run.py long      # 50/75/100, tryb otwarty, 10 s, bez limitu iteracji
+    python experiments/run.py lb        # dolne ograniczenie LB dla instancji glownej serii
 """
 
 import json
@@ -57,15 +58,21 @@ def long_jobs():
                 }
 
 
-SERIES = {"main": main_jobs, "long": long_jobs}
+def lb_jobs():
+    for job in main_jobs():
+        if job["algorithm"] == ALGORITHMS[0]:
+            yield {**job, "algorithm": "lower-bound"}
+
+
+SERIES = {"main": main_jobs, "long": long_jobs, "lb": lb_jobs}
 
 
 def job_key(job):
     return (job["board"] or f"random-{job['size']}", job["seed"], bool(job["return"]), job["algorithm"])
 
 
-def command(job):
-    args = [str(EXE), "experiment", "-seed", str(job["seed"]), "-algorithm", job["algorithm"]]
+def command(job, exe=EXE):
+    args = [str(exe), "experiment", "-seed", str(job["seed"]), "-algorithm", job["algorithm"]]
     args += ["-board", job["board"]] if job["board"] else ["-size", str(job["size"])]
     if job["return"]:
         args.append("-return")
@@ -74,9 +81,9 @@ def command(job):
     return args
 
 
-def build():
-    EXE.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["go", "build", "-o", str(EXE), "./cmd/algorithm-tests"], cwd=BACKEND, check=True)
+def build(exe=EXE):
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["go", "build", "-o", str(exe), "./cmd/algorithm-tests"], cwd=BACKEND, check=True)
 
 
 def cost(job):
@@ -86,7 +93,9 @@ def cost(job):
 
 
 def main(series):
-    build()
+    # The LB series has its own binary, so it can run next to another series.
+    exe = EXE.with_name("lower-bound.exe") if series == "lb" else EXE
+    build(exe)
     RESULTS.mkdir(parents=True, exist_ok=True)
     output = RESULTS / f"{series}.jsonl"
     done = set()
@@ -102,7 +111,7 @@ def main(series):
     started = time.time()
 
     def execute(job):
-        proc = subprocess.run(command(job), capture_output=True, text=True, timeout=TIMEOUT)
+        proc = subprocess.run(command(job, exe), capture_output=True, text=True, timeout=TIMEOUT)
         if proc.returncode != 0:
             raise RuntimeError(f"{job}: {proc.stderr.strip()}")
         return proc.stdout.strip()

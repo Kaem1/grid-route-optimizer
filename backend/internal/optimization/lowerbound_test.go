@@ -93,6 +93,38 @@ func TestLowerBoundGlobalParityCorner(t *testing.T) {
 	}
 }
 
+func TestLowerBoundGlobalClosedIsEven(t *testing.T) {
+	// Plus shape: centre black, four white arms (N=5, Δ=3). With three
+	// robots the parity bound is ceil(8/3)=3 and dominates counting (2) and
+	// distance (2); closed walks on a bipartite grid are even, so LB is 4.
+	g, err := grid.Build(grid.GridSpec{Cols: 3, Rows: 3, ActiveVertices: []string{"1,0", "0,1", "1,1", "2,1", "1,2"}})
+	if err != nil {
+		t.Fatalf("unexpected error building grid: %v", err)
+	}
+	problem := optimization.Problem{
+		Graph:         g,
+		StartPoints:   []graph.VertexID{"1,1", "0,1", "2,1"},
+		ReturnToStart: true,
+	}
+	if lb := optimization.LowerBoundGlobal(problem); lb != 4 {
+		t.Fatalf("expected even lower bound 4, got %d", lb)
+	}
+}
+
+func TestLowerBoundGlobalAllVerticesAreStarts(t *testing.T) {
+	g := buildGrid(2, 1)
+	for _, closed := range []bool{false, true} {
+		problem := optimization.Problem{
+			Graph:         g,
+			StartPoints:   []graph.VertexID{"0,0", "1,0"},
+			ReturnToStart: closed,
+		}
+		if lb := optimization.LowerBoundGlobal(problem); lb != 0 {
+			t.Fatalf("return=%v: expected lower bound 0, got %d", closed, lb)
+		}
+	}
+}
+
 func TestLowerBoundGlobalRejectsNothingForTrivialProblem(t *testing.T) {
 	// A single-cell board/start is its own trivial solution; the bound
 	// must not panic or go negative.

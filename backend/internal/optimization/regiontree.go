@@ -31,7 +31,7 @@ func BuildTree(g *graph.Graph, region map[graph.VertexID]bool, root graph.Vertex
 		for len(queue) > 0 {
 			current := queue[0]
 			queue = queue[1:]
-			for _, n := range g.Neighbors(current) {
+			for _, n := range g.NeighborList(current) {
 				if !region[n] || visited[n] {
 					continue
 				}
@@ -66,32 +66,23 @@ func BuildTree(g *graph.Graph, region map[graph.VertexID]bool, root graph.Vertex
 // with the fewest unvisited in-region neighbors of its own, tie-broken by
 // the ascending order Neighbors already returns (spec section 6).
 func warnsdorffNext(g *graph.Graph, region, visited map[graph.VertexID]bool, current graph.VertexID) (graph.VertexID, bool) {
-	type candidate struct {
-		id        graph.VertexID
-		unvisited int
-	}
-
-	var candidates []candidate
-	for _, n := range g.Neighbors(current) {
+	best, bestCount, found := graph.VertexID(""), 0, false
+	for _, n := range g.NeighborList(current) {
 		if !region[n] || visited[n] {
 			continue
 		}
 		count := 0
-		for _, nn := range g.Neighbors(n) {
+		for _, nn := range g.NeighborList(n) {
 			if region[nn] && !visited[nn] {
 				count++
 			}
 		}
-		candidates = append(candidates, candidate{id: n, unvisited: count})
+		// Strict comparison keeps the first minimum, as a stable sort would.
+		if !found || count < bestCount {
+			best, bestCount, found = n, count, true
+		}
 	}
-	if len(candidates) == 0 {
-		return "", false
-	}
-
-	sort.SliceStable(candidates, func(i, j int) bool {
-		return candidates[i].unvisited < candidates[j].unvisited
-	})
-	return candidates[0].id, true
+	return best, found
 }
 
 // WalkTree turns a spanning tree into a single continuous walk starting and

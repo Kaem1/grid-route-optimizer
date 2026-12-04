@@ -127,7 +127,7 @@ func ValidatePartition(g *graph.Graph, starts []graph.VertexID, regions []map[gr
 		for len(queue) > 0 {
 			v := queue[0]
 			queue = queue[1:]
-			for _, nb := range g.Neighbors(v) {
+			for _, nb := range g.NeighborList(v) {
 				if region[nb] && !seen[nb] {
 					seen[nb] = true
 					queue = append(queue, nb)
@@ -201,7 +201,7 @@ func reachableFrom(g *graph.Graph, starts []graph.VertexID) map[graph.VertexID]b
 	for len(queue) > 0 {
 		v := queue[0]
 		queue = queue[1:]
-		for _, nb := range g.Neighbors(v) {
+		for _, nb := range g.NeighborList(v) {
 			if !seen[nb] {
 				seen[nb] = true
 				queue = append(queue, nb)
@@ -226,7 +226,7 @@ func initialPartition(g *graph.Graph, starts []graph.VertexID) []map[graph.Verte
 	for len(queue) > 0 {
 		v := queue[0]
 		queue = queue[1:]
-		for _, nb := range g.Neighbors(v) {
+		for _, nb := range g.NeighborList(v) {
 			if _, taken := ownerOf[nb]; taken {
 				continue
 			}
@@ -408,7 +408,7 @@ func destroyFragment(rng *rand.Rand, g *graph.Graph, region map[graph.VertexID]b
 			continue
 		}
 		all = append(all, v)
-		for _, nb := range g.Neighbors(v) {
+		for _, nb := range g.NeighborList(v) {
 			if j, ok := owner[nb]; ok && j != h {
 				boundary = append(boundary, v)
 				break
@@ -459,7 +459,7 @@ func repairFragment(rng *rand.Rand, g *graph.Graph, fragment []graph.VertexID, h
 			if _, done := target[v]; done {
 				continue
 			}
-			for _, nb := range g.Neighbors(v) {
+			for _, nb := range g.NeighborList(v) {
 				j := -1
 				if inFragment[nb] {
 					if t, done := target[nb]; done {

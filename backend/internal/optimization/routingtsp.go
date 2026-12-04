@@ -10,7 +10,7 @@ import (
 // maxTSPRegionSize caps how large a region RouteRegion will run
 // nearest-neighbor + 2-opt/Or-opt on (O(n^2) distance matrix). Larger
 // regions fall back to the cheap spanning-tree walk so the app stays
-// responsive on very large boards (algorithms_patch.md "Skalowalność" notes
+// responsive on very large boards (algorithms_patch.md "SkalowalnoÄąâ€şĂ„â€ˇ" notes
 // a KD-tree/lazy-BFS alternative for that case; not implemented here since
 // this interactive app's boards rarely need it).
 const maxTSPRegionSize = 2000
@@ -32,7 +32,7 @@ const tspPerturbationRestarts = 6
 // route actually reported to the user. The metric-closure TSP tour treats
 // every cell as a waypoint visited exactly once, so on "thin ring with
 // pinch points" topologies it can occasionally revisit cells twice where a
-// tree-doubling walk wouldn't need to — RouteRegion falls back to
+// tree-doubling walk wouldn't need to Ă˘â‚¬â€ť RouteRegion falls back to
 // WalkRegion's result whenever it happens to be cheaper, so callers can
 // always rely on RouteRegion being at least as good as WalkRegion.
 func RouteRegion(g *graph.Graph, region map[graph.VertexID]bool, root graph.VertexID, returnToStart bool) ([]graph.VertexID, error) {
@@ -141,16 +141,42 @@ func regionDistanceMatrix(g *graph.Graph, region map[graph.VertexID]bool, root g
 	}
 
 	n := len(cells)
-	d := make([][]int, n)
-	for i, from := range cells {
-		dist := regionBFSDistances(g, region, from)
-		row := make([]int, n)
-		for j, to := range cells {
-			dj, ok := dist[to]
-			if !ok {
-				return nil, nil, fmt.Errorf("region rooted at %q is not connected: %q unreachable from %q", root, to, from)
+	local := make(map[graph.VertexID]int, n)
+	for i, cell := range cells {
+		local[cell] = i
+	}
+	// Region-induced adjacency in local indices, in NeighborList order.
+	adjacency := make([][]int, n)
+	for i, cell := range cells {
+		for _, next := range g.NeighborList(cell) {
+			if j, ok := local[next]; ok && region[next] {
+				adjacency[i] = append(adjacency[i], j)
 			}
-			row[j] = dj
+		}
+	}
+	d := make([][]int, n)
+	queue := make([]int, 0, n)
+	for i := range cells {
+		row := make([]int, n)
+		for j := range row {
+			row[j] = -1
+		}
+		row[i] = 0
+		queue = append(queue[:0], i)
+		for head := 0; head < len(queue); head++ {
+			current := queue[head]
+			for _, next := range adjacency[current] {
+				if row[next] >= 0 {
+					continue
+				}
+				row[next] = row[current] + 1
+				queue = append(queue, next)
+			}
+		}
+		for j, dj := range row {
+			if dj < 0 {
+				return nil, nil, fmt.Errorf("region rooted at %q is not connected: %q unreachable from %q", root, cells[j], cells[i])
+			}
 		}
 		d[i] = row
 	}
@@ -164,7 +190,7 @@ func regionBFSDistances(g *graph.Graph, region map[graph.VertexID]bool, start gr
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
-		for _, n := range g.Neighbors(cur) {
+		for _, n := range g.NeighborList(cur) {
 			if !region[n] {
 				continue
 			}
@@ -218,7 +244,7 @@ func tourCost(tour []int, d [][]int, closed bool) int {
 }
 
 // buildNeighborLists returns, for every city, its k nearest other cities
-// ascending by distance (tie broken by id) — the 2-opt/Or-opt candidate
+// ascending by distance (tie broken by id) Ă˘â‚¬â€ť the 2-opt/Or-opt candidate
 // lists.
 func buildNeighborLists(d [][]int, k int) [][]int {
 	n := len(d)
@@ -226,26 +252,27 @@ func buildNeighborLists(d [][]int, k int) [][]int {
 		k = n - 1
 	}
 	lists := make([][]int, n)
+	// Keep the k smallest (dist, id) pairs; the order is total, so this
+	// selects exactly the prefix a full sort would produce.
 	for i := 0; i < n; i++ {
-		type candidate struct{ id, dist int }
-		candidates := make([]candidate, 0, n-1)
-		for j := 0; j < n; j++ {
-			if j != i {
-				candidates = append(candidates, candidate{j, d[i][j]})
+		list := make([]int, 0, k+1)
+		for j := 0; j < n && k > 0; j++ {
+			if j == i {
+				continue
 			}
-		}
-		sort.Slice(candidates, func(a, b int) bool {
-			if candidates[a].dist != candidates[b].dist {
-				return candidates[a].dist < candidates[b].dist
+			if len(list) == k && d[i][list[k-1]] <= d[i][j] {
+				continue
 			}
-			return candidates[a].id < candidates[b].id
-		})
-		if k < len(candidates) {
-			candidates = candidates[:k]
-		}
-		list := make([]int, len(candidates))
-		for idx, c := range candidates {
-			list[idx] = c.id
+			position := len(list)
+			for position > 0 && d[i][list[position-1]] > d[i][j] {
+				position--
+			}
+			list = append(list, 0)
+			copy(list[position+1:], list[position:])
+			list[position] = j
+			if len(list) > k {
+				list = list[:k]
+			}
 		}
 		lists[i] = list
 	}
@@ -253,7 +280,7 @@ func buildNeighborLists(d [][]int, k int) [][]int {
 }
 
 // twoOpt runs neighbor-list 2-opt with don't-look bits (Johnson & McGeoch
-// style). For open tours, local index 0 (the root) never moves — every
+// style). For open tours, local index 0 (the root) never moves Ă˘â‚¬â€ť every
 // reversal this function performs excludes position 0 by construction. For
 // closed tours the cycle is processed freely and re-anchored by the caller
 // (RouteRegion rotates index 0 back to the front afterward).
@@ -411,14 +438,19 @@ func orOpt(tour []int, d [][]int, closed bool, neighborLists [][]int) []int {
 				first, last := tour[start], tour[end]
 				removeGain := d[prev][first] + d[last][next] - d[prev][next]
 
-				inChain := make(map[int]bool, chainLen)
-				for _, c := range tour[start : end+1] {
-					inChain[c] = true
+				chain := tour[start : end+1]
+				inChain := func(city int) bool {
+					for _, c := range chain {
+						if c == city {
+							return true
+						}
+					}
+					return false
 				}
 
 				bestDelta, bestAfter, bestReversed := 0, -1, false
 				for _, c3 := range neighborLists[first] {
-					if inChain[c3] || c3 == prev {
+					if inChain(c3) || c3 == prev {
 						continue
 					}
 					j := pos[c3]
@@ -430,7 +462,7 @@ func orOpt(tour []int, d [][]int, closed bool, neighborLists [][]int) []int {
 						jNext = 0
 					}
 					c3next := tour[jNext]
-					if inChain[c3next] {
+					if inChain(c3next) {
 						continue
 					}
 
@@ -450,7 +482,6 @@ func orOpt(tour []int, d [][]int, closed bool, neighborLists [][]int) []int {
 
 				tour = applyOrOptMove(tour, start, end, bestAfter, bestReversed)
 				improvedAny = true
-				pos = make([]int, n)
 				for i, c := range tour {
 					pos[c] = i
 				}
@@ -538,7 +569,7 @@ func regionShortestPath(g *graph.Graph, region map[graph.VertexID]bool, from, to
 		if cur == to {
 			break
 		}
-		for _, n := range g.Neighbors(cur) {
+		for _, n := range g.NeighborList(cur) {
 			if !region[n] {
 				continue
 			}

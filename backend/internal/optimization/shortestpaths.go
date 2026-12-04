@@ -16,7 +16,7 @@ func shortestPathsFrom(g *graph.Graph, start graph.VertexID) shortestPaths {
 	queue := []graph.VertexID{start}
 	for head := 0; head < len(queue); head++ {
 		current := queue[head]
-		for _, next := range g.Neighbors(current) {
+		for _, next := range g.NeighborList(current) {
 			if _, seen := result.distance[next]; seen {
 				continue
 			}

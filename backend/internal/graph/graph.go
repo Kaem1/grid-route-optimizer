@@ -34,6 +34,9 @@ func (v Vertex) Less(o Vertex) bool {
 type Graph struct {
 	vertices  map[VertexID]Vertex
 	adjacency map[VertexID]map[VertexID]struct{}
+	// ordered keeps each adjacency list sorted by Vertex.Less so Neighbors
+	// does not have to sort on every call.
+	ordered map[VertexID][]VertexID
 }
 
 // New creates an empty graph.
@@ -41,6 +44,7 @@ func New() *Graph {
 	return &Graph{
 		vertices:  make(map[VertexID]Vertex),
 		adjacency: make(map[VertexID]map[VertexID]struct{}),
+		ordered:   make(map[VertexID][]VertexID),
 	}
 }
 
@@ -83,8 +87,23 @@ func (g *Graph) AddEdge(a, b VertexID) {
 	if _, ok := g.adjacency[b]; !ok {
 		return
 	}
+	if _, exists := g.adjacency[a][b]; exists {
+		return
+	}
 	g.adjacency[a][b] = struct{}{}
 	g.adjacency[b][a] = struct{}{}
+	g.insertOrdered(a, b)
+	g.insertOrdered(b, a)
+}
+
+func (g *Graph) insertOrdered(from, to VertexID) {
+	list := g.ordered[from]
+	target := g.vertices[to]
+	i := sort.Search(len(list), func(i int) bool { return target.Less(g.vertices[list[i]]) })
+	list = append(list, "")
+	copy(list[i+1:], list[i:])
+	list[i] = to
+	g.ordered[from] = list
 }
 
 // HasEdge reports whether a passage exists between a and b.
@@ -101,21 +120,16 @@ func (g *Graph) HasEdge(a, b VertexID) bool {
 // coordinate so traversals (e.g. the DFS coverage algorithm) are
 // deterministic and reproducible across runs.
 func (g *Graph) Neighbors(id VertexID) []VertexID {
-	neighbors, ok := g.adjacency[id]
-	if !ok {
+	if _, ok := g.adjacency[id]; !ok {
 		return nil
 	}
+	return append(make([]VertexID, 0, len(g.ordered[id])), g.ordered[id]...)
+}
 
-	out := make([]VertexID, 0, len(neighbors))
-	for n := range neighbors {
-		out = append(out, n)
-	}
-
-	sort.Slice(out, func(i, j int) bool {
-		return g.vertices[out[i]].Less(g.vertices[out[j]])
-	})
-
-	return out
+// NeighborList is Neighbors without the defensive copy, for hot loops. The
+// returned slice is shared with the graph and must not be modified.
+func (g *Graph) NeighborList(id VertexID) []VertexID {
+	return g.ordered[id]
 }
 
 // Vertices returns every vertex in the graph, sorted by (Y,X,ID) for

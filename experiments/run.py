@@ -4,7 +4,7 @@ Wyniki sa dopisywane (JSON Lines) do experiments/results/<seria>.jsonl;
 przerwany przebieg mozna wznowic - wykonane pomiary sa pomijane.
 
     python experiments/run.py main      # glowna seria (limit LNS 2 s)
-    python experiments/run.py long      # 50/75/100, tryb otwarty, 10 s, bez limitu iteracji
+    python experiments/run.py long      # 50/75/100, oba tryby, 10 s, bez limitu iteracji
     python experiments/run.py lb        # dolne ograniczenie LB dla instancji glownej serii
 """
 
@@ -49,13 +49,14 @@ def main_jobs():
 
 
 def long_jobs():
-    for size in (50, 75, 100):
-        for seed in range(1, 11):
-            for algorithm in ALGORITHMS:
-                yield {
-                    "board": "", "size": size, "seed": seed, "return": False, "algorithm": algorithm,
-                    "time_limit": "10s", "max_iterations": 1_000_000_000,
-                }
+    for closed in (False, True):
+        for size in (50, 75, 100):
+            for seed in range(1, 11):
+                for algorithm in ALGORITHMS:
+                    yield {
+                        "board": "", "size": size, "seed": seed, "return": closed, "algorithm": algorithm,
+                        "time_limit": "10s", "max_iterations": 1_000_000_000,
+                    }
 
 
 def lb_jobs():

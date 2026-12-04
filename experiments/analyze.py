@@ -1,4 +1,4 @@
-"""Tabele LaTeX, testy statystyczne i wykresy z wynikow experiments/run.py.
+"""Tabele LaTeX i wykresy z wynikow experiments/run.py.
 
     python experiments/analyze.py
 
@@ -18,7 +18,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402
 import numpy as np  # noqa: E402
-from scipy.stats import wilcoxon  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
@@ -98,40 +97,10 @@ def sd(values):
     return statistics.stdev(values) if len(values) > 1 else 0.0
 
 
-def bootstrap_ci(diff, reps=10000):
-    if len(diff) == 0:
-        return float("nan"), float("nan")
-    if np.all(diff == diff[0]):
-        return float(diff[0]), float(diff[0])
-    samples = RNG.choice(diff, size=(reps, len(diff)), replace=True).mean(axis=1)
-    return float(np.percentile(samples, 2.5)), float(np.percentile(samples, 97.5))
-
-
-def wilcoxon_p(diff):
-    if len(diff) == 0 or np.all(diff == 0):
-        return None
-    return float(wilcoxon(diff, zero_method="wilcox", alternative="two-sided").pvalue)
-
-
-# ---------------------------------------------------------------- formatting
-
 def num(value, digits=1):
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return "--"
     return f"\\num{{{value:.{digits}f}}}"
-
-
-def pval(p):
-    if p is None:
-        return "--"
-    if p < 0.001:
-        return "$<$\\num{0.001}"
-    return f"\\num{{{p:.3f}}}"
-
-
-def diff_cell(diff):
-    lo, hi = bootstrap_ci(diff)
-    return f"{num(diff.mean())} [{num(lo)}; {num(hi)}]"
 
 
 def mode(closed):
@@ -269,87 +238,45 @@ def table_stages(data):
 """ + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
 
 
-def stats_rows(data, keys):
-    lines, summary = [], {}
-    for label, board, closed in keys:
-        cells = [label, mode(closed)]
-        for a, b in PAIRS:
-            xa, xb = paired(data, board, closed, a, b)
-            diff = xa - xb
-            p = wilcoxon_p(diff)
-            cells += [diff_cell(diff) if len(diff) else "--", pval(p)]
-            wins = int((diff < 0).sum()), int((diff == 0).sum()), int((diff > 0).sum())
-            summary[f"{board}|{closed}|{SHORT[a]}-{SHORT[b]}"] = {
-                "mean": float(diff.mean()) if len(diff) else None, "ci": bootstrap_ci(diff), "p": p,
-                "n": len(diff), "wins_ties_losses": wins,
-            }
-        lines.append(" & ".join(cells) + r" \\")
-    return lines, summary
-
-
-STATS_HEAD = r"""\begin{tabular}{@{}l c l l l l l l@{}}
-\toprule
-& & \multicolumn{2}{c}{N $-$ R} & \multicolumn{2}{c}{H $-$ R} & \multicolumn{2}{c}{H $-$ N} \\
-\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
-%s & {Powrót} & {$\overline{\Delta M}$ [95\%% CI]} & {$p$} & {$\overline{\Delta M}$ [95\%% CI]} & {$p$} & {$\overline{\Delta M}$ [95\%% CI]} & {$p$} \\
-\midrule
-"""
-
-
-def table_stats(data):
-    keys = [(BOARD_NAMES[b], b, c) for b in BOARDS for c in (False, True)]
-    lines, s1 = stats_rows(data, keys)
-    write("stats_handmade.tex", STATS_HEAD % "{Plansza}" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
-    keys = [(random_label(s), f"random-{s}", c) for c in (False, True) for s in SIZES]
-    lines, s2 = stats_rows(data, keys)
-    lines.insert(len(SIZES), r"\midrule")
-    write("stats_random.tex", STATS_HEAD % "{Rozmiar}" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
-    return {**s1, **s2}
-
-
 def table_long(main, long):
     lines, summary = [], {}
-    for s in (50, 75, 100):
-        board = f"random-{s}"
-        first = True
-        for a in VARIANTS:
-            short = series(long, board, False, a)
-            seeds = sorted(short)
-            if not seeds:
-                continue
-            base = series(main, board, False, a)
-            seeds = [x for x in seeds if x in base]
-            gap2 = series(main, board, False, a, "gap")
-            gap10 = series(long, board, False, a, "gap")
-            t2 = series(main, board, False, a, "seconds")
-            t10 = series(long, board, False, a, "seconds")
-            it2 = series(main, board, False, a, lambda r: r["trace"]["iterations"])
-            it10 = series(long, board, False, a, lambda r: r["trace"]["iterations"])
-            diff = np.array([short[x] - base[x] for x in seeds], float)
-            p = wilcoxon_p(diff)
-            cells = [random_label(s) if first else "", SHORT[a],
-                     num(mean(base[x] for x in seeds)), num(mean(short[x] for x in seeds)),
-                     num(100 * mean(gap2[x] for x in seeds)), num(100 * mean(gap10[x] for x in seeds)),
-                     diff_cell(diff), pval(p),
-                     num(mean(t10[x] for x in seeds)),
-                     num(mean(it2[x] for x in seeds), 0), num(mean(it10[x] for x in seeds), 0)]
-            first = False
-            lines.append(" & ".join(cells) + r" \\")
-            summary[f"{board}|{SHORT[a]}"] = {
-                "n": len(seeds),
-                "m2": mean(base[x] for x in seeds), "m10": mean(short[x] for x in seeds),
-                "gap2": 100 * mean(gap2[x] for x in seeds), "gap10": 100 * mean(gap10[x] for x in seeds),
-                "t2": mean(t2[x] for x in seeds), "t10": mean(t10[x] for x in seeds),
-                "it2": mean(it2[x] for x in seeds), "it10": mean(it10[x] for x in seeds),
-                "p": p, "diff": float(diff.mean()), "ci": bootstrap_ci(diff),
-            }
-        if s != 100 and not first:
-            lines.append(r"\addlinespace")
-    write("long_limit.tex", r"""\begin{tabular}{@{}l c *{2}{S[table-format=4.1]} *{2}{S[table-format=3.1]} l l S[table-format=3.1] *{2}{S[table-format=4.0]}@{}}
+    for closed in (False, True):
+        for s in (50, 75, 100):
+            board = f"random-{s}"
+            first = True
+            for a in VARIANTS:
+                short = series(long, board, closed, a)
+                base = series(main, board, closed, a)
+                seeds = [x for x in sorted(short) if x in base]
+                if not seeds:
+                    continue
+                gap2 = series(main, board, closed, a, "gap")
+                gap10 = series(long, board, closed, a, "gap")
+                t2 = series(main, board, closed, a, "seconds")
+                t10 = series(long, board, closed, a, "seconds")
+                it2 = series(main, board, closed, a, lambda r: r["trace"]["iterations"])
+                it10 = series(long, board, closed, a, lambda r: r["trace"]["iterations"])
+                cells = [(mode(closed) if s == 50 else "") if first else "", random_label(s) if first else "", SHORT[a],
+                         num(mean(base[x] for x in seeds)), num(mean(short[x] for x in seeds)),
+                         num(100 * mean(gap2[x] for x in seeds)), num(100 * mean(gap10[x] for x in seeds)),
+                         num(mean(t10[x] for x in seeds)),
+                         num(mean(it2[x] for x in seeds), 0), num(mean(it10[x] for x in seeds), 0)]
+                first = False
+                lines.append(" & ".join(cells) + r" \\")
+                summary[f"{board}|{closed}|{SHORT[a]}"] = {
+                    "n": len(seeds),
+                    "m2": mean(base[x] for x in seeds), "m10": mean(short[x] for x in seeds),
+                    "gap2": 100 * mean(gap2[x] for x in seeds), "gap10": 100 * mean(gap10[x] for x in seeds),
+                    "t2": mean(t2[x] for x in seeds), "t10": mean(t10[x] for x in seeds),
+                    "it2": mean(it2[x] for x in seeds), "it10": mean(it10[x] for x in seeds),
+                }
+            if not first and not (closed and s == 100):
+                lines.append(r"\midrule" if s == 100 else r"\addlinespace")
+    write("long_limit.tex", r"""\begin{tabular}{@{}l l c *{2}{S[table-format=4.1]} *{2}{S[table-format=3.1]} S[table-format=2.1] *{2}{S[table-format=4.0]}@{}}
 \toprule
-& & \multicolumn{2}{c}{$\overline{M}$} & \multicolumn{2}{c}{\emph{gap} [\%]} & & & {Czas [s]} & \multicolumn{2}{c}{Iteracje LNS} \\
-\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){10-11}
-{Rozmiar} & {Wariant} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} & {$\overline{\Delta M}$ [95\% CI]} & {$p$} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} \\
+& & & \multicolumn{2}{c}{$\overline{M}$} & \multicolumn{2}{c}{\emph{gap} [\%]} & {Czas [s]} & \multicolumn{2}{c}{Iteracje LNS} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){9-10}
+{Powr?t} & {Rozmiar} & {Wariant} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} \\
 \midrule
 """ + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
     return summary
@@ -399,37 +326,6 @@ def plot_random(data, field, scale, ylabel, name, log=False):
     save(fig, name)
 
 
-def plot_stages(data):
-    fig, ax = plt.subplots(figsize=(10, 4.2))
-    parts = (("baseline", "Wewnętrzny wariant rozłączny", "#999999"), ("init", "Inicjalizacja", "#E69F00"),
-             ("search", "Pętla LNS", "#56B4E9"), ("post", "Przetwarzanie końcowe", "#CC79A7"),
-             ("refine", "Końcowe RouteRegion", "#F0E442"))
-    ticks, labels = [], []
-    pos = 0
-    for s in (50, 75, 100):
-        for a in VARIANTS:
-            rows = [r for (seed, alg), r in data.get((f"random-{s}", False), {}).items() if alg == a]
-            if not rows:
-                continue
-            bottom = 0
-            for key, label, color in parts:
-                value = mean(stage(r, key) for r in rows)
-                ax.bar(pos, value, bottom=bottom, color=color, edgecolor=COLORS[a], linewidth=1.5,
-                       label=label if s == 50 and a == H else None)
-                bottom += value
-            total = mean(r["seconds"] for r in rows)
-            ax.text(pos, total, f"{total:.1f}".replace(".", ","), ha="center", va="bottom", fontsize=9)
-            ticks.append(pos)
-            labels.append(f"{SHORT[a]}\n{s}×{s}" if a == O else SHORT[a])
-            pos += 1
-        pos += 0.6
-    ax.set_xticks(ticks, labels)
-    ax.set_ylabel("Czas obliczeń [s]")
-    comma(ax)
-    ax.legend(loc="upper left", ncol=2, fontsize=9)
-    save(fig, "etapy_czasu.pdf")
-
-
 def plot_return(data):
     fig, ax = plt.subplots(figsize=(10, 4.2))
     width = 0.26
@@ -454,23 +350,25 @@ def plot_return(data):
 
 
 def plot_long(main, long):
-    fig, ax = plt.subplots(figsize=(8, 4))
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
     sizes = (50, 75, 100)
-    for j, a in enumerate(VARIANTS):
-        for k, (source, hatch) in enumerate(((main, None), (long, "//"))):
-            values = []
-            for s in sizes:
-                seeds = set(series(long, f"random-{s}", False, a))
-                g = series(source, f"random-{s}", False, a, "gap")
-                values.append(100 * mean(g[x] for x in seeds if x in g))
-            x = np.arange(len(sizes)) + (j - 1) * 0.28 + (k - 0.5) * 0.13
-            ax.bar(x, values, 0.13, color=COLORS[a], hatch=hatch, edgecolor="white" if hatch else COLORS[a],
-                   label=f"{LABELS[a]}, " + ("limit 10 s" if k else "limit 2 s"))
-    ax.set_xticks(range(len(sizes)), [f"{s}×{s}" for s in sizes])
-    ax.set_xlabel("Rozmiar planszy (bez powrotu)")
-    ax.set_ylabel("Średni gap [%]")
-    comma(ax)
-    ax.legend(fontsize=8, ncol=1, loc="upper left")
+    for ax, closed in zip(axes, (False, True)):
+        for j, a in enumerate(VARIANTS):
+            for k, (source, hatch) in enumerate(((main, None), (long, "//"))):
+                values = []
+                for s in sizes:
+                    seeds = set(series(long, f"random-{s}", closed, a))
+                    g = series(source, f"random-{s}", closed, a, "gap")
+                    values.append(100 * mean(g[x] for x in seeds if x in g))
+                x = np.arange(len(sizes)) + (j - 1) * 0.28 + (k - 0.5) * 0.13
+                ax.bar(x, values, 0.13, color=COLORS[a], hatch=hatch, edgecolor="white" if hatch else COLORS[a],
+                       label=f"{LABELS[a]}, " + ("limit 10 s" if k else "limit 2 s"))
+        ax.set_xticks(range(len(sizes)), [f"{s}?{s}" for s in sizes])
+        ax.set_xlabel("Rozmiar planszy")
+        ax.set_title("Z powrotem do startu" if closed else "Bez powrotu")
+        comma(ax)
+    axes[0].set_ylabel("?redni gap [%]")
+    axes[0].legend(fontsize=8, ncol=1, loc="upper left")
     save(fig, "limit_czasu.pdf")
 
 
@@ -539,15 +437,11 @@ def main():
     table_instances(data)
     table_times(data)
     table_stages(data)
-    stats = table_stats(data)
     summary = summary_numbers(data)
-    summary["stats"] = stats
     if long_rows:
         summary["long"] = table_long(data, long)
         plot_long(data, long)
     plot_random(data, "gap", 100, "Gap względem LB [%]", "skalowalnosc_gap.pdf")
-    plot_random(data, "seconds", 1, "Czas obliczeń [s]", "skalowalnosc_czas.pdf", log=True)
-    plot_stages(data)
     plot_return(data)
     summary["go_version"] = sorted({r["go_version"] for r in main_rows})
     summary["counts"] = {"main": len(main_rows), "long": len(long_rows)}

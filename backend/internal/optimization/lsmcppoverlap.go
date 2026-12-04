@@ -556,6 +556,30 @@ func optimizeOverlapWalksWithSearch(g *graph.Graph, starts []graph.VertexID, tar
 		}
 		optimized[i] = route
 	}
+	// Loop pruning may leave a vertex covered only by another walk's transit
+	// (targets are not updated there); rebuilding that walk from its targets
+	// would drop it, so such walks keep their original route.
+	counts := make(map[graph.VertexID]int)
+	for _, walk := range optimized {
+		for _, v := range walk {
+			counts[v]++
+		}
+	}
+	for i, walk := range walks {
+		for _, v := range walk {
+			if counts[v] > 0 {
+				continue
+			}
+			for _, u := range optimized[i] {
+				counts[u]--
+			}
+			optimized[i] = append([]graph.VertexID(nil), walk...)
+			for _, u := range optimized[i] {
+				counts[u]++
+			}
+			break
+		}
+	}
 	return optimized, nil
 }
 

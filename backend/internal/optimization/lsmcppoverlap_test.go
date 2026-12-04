@@ -51,6 +51,36 @@ func TestOverlapWalkUsesUnassignedTransitAndShortestReturn(t *testing.T) {
 	}
 }
 
+func TestOptimizeOverlapWalksKeepsSoleCoverOfTransitVertex(t *testing.T) {
+	rows := make([]string, 20)
+	for y := range rows {
+		rows[y] = "............................."
+	}
+	g, _ := overlapTestGrid(t, rows)
+	starts := []graph.VertexID{"0,0", "5,5"}
+	// Robot 0 detours through (0,1),(1,1) which are only targets of robot 1;
+	// robot 1 has more than 512 targets, so its walk is kept as is and does
+	// not visit them (as after loop pruning).
+	targets := []map[graph.VertexID]bool{{"0,0": true, "1,0": true}, {}}
+	for _, v := range g.Vertices() {
+		if v.ID != "0,0" && v.ID != "1,0" {
+			targets[1][v.ID] = true
+		}
+	}
+	walks := [][]graph.VertexID{{"0,0", "0,1", "1,1", "1,0"}, {"5,5"}}
+	optimized, err := optimizeOverlapWalksWithSearch(g, starts, targets, walks, false, newOverlapPathSearch(g, starts))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, walk := range walks {
+		for _, v := range walk {
+			if !walkContains(optimized[0], v) && !walkContains(optimized[1], v) {
+				t.Fatalf("vertex %s lost its only visit: %v", v, optimized)
+			}
+		}
+	}
+}
+
 func TestOptimizeOverlapWalkReordersTargets(t *testing.T) {
 	g, starts := overlapTestGrid(t, []string{
 		"A.....",

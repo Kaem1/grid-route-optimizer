@@ -3,3 +3,6 @@
 test_results/
 !/ls-mcpp.txt
 !/ls-mcpp-overlap.txt
+experiments/bin/
+experiments/results/*.log
+__pycache__/

@@ -1,4 +1,4 @@
-"""Uruchamia serie eksperymentow dla trzech wariantow LS-MCPP.
+"""Uruchamia serie eksperymentow dla wariantow R, N i H.
 
 Wyniki sa dopisywane (JSON Lines) do experiments/results/<seria>.jsonl;
 przerwany przebieg mozna wznowic - wykonane pomiary sa pomijane.
@@ -16,12 +16,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+from algorithm_ids import DISJOINT, HYBRID, OVERLAP, normalize_algorithm
+
 ROOT = Path(__file__).resolve().parent
 BACKEND = ROOT.parent / "backend"
 EXE = ROOT / "bin" / "algorithm-tests.exe"
 RESULTS = ROOT / "results"
 
-ALGORITHMS = ("ls-mcpp", "ls-mcpp-overlap-pure", "ls-mcpp-overlap")
+ALGORITHMS = (DISJOINT, OVERLAP, HYBRID)
 BOARDS = (
     "rectangle",
     "maze",
@@ -69,7 +71,7 @@ SERIES = {"main": main_jobs, "long": long_jobs, "lb": lb_jobs}
 
 
 def job_key(job):
-    return (job["board"] or f"random-{job['size']}", job["seed"], bool(job["return"]), job["algorithm"])
+    return (job["board"] or f"random-{job['size']}", job["seed"], bool(job["return"]), normalize_algorithm(job["algorithm"]))
 
 
 def command(job, exe=EXE):
@@ -90,7 +92,7 @@ def build(exe=EXE):
 def cost(job):
     # Largest jobs first keeps the parallel schedule short.
     size = job["size"] or 10
-    return size * size * (1 if job["algorithm"] == "ls-mcpp" else 3)
+    return size * size * (1 if job["algorithm"] == DISJOINT else 3)
 
 
 def main(series):
@@ -104,7 +106,7 @@ def main(series):
         for line in output.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 r = json.loads(line)
-                done.add((r["board"], r["seed"], r["return"], r["algorithm"]))
+                done.add((r["board"], r["seed"], r["return"], normalize_algorithm(r["algorithm"])))
     jobs = sorted((j for j in SERIES[series]() if job_key(j) not in done), key=cost, reverse=True)
     print(f"{series}: {len(jobs)} pomiarow do wykonania ({len(done)} juz zapisanych)", flush=True)
     lock = threading.Lock()

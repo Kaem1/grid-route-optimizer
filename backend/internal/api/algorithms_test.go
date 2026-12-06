@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,8 +27,8 @@ func TestDefaultAlgorithmsHTTP(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"ls-mcpp", "ls-mcpp-overlap", "ls-mcpp-overlap-pure", "stc-balanced-cuts"}
-	if !reflect.DeepEqual(response.Algorithms, want) {
+	want := []string{"disjoint", "hybrid", "overlap"}
+	if !slices.Equal(response.Algorithms, want) {
 		t.Fatalf("algorithms: got %v, want %v", response.Algorithms, want)
 	}
 	for _, name := range want {
@@ -91,7 +91,7 @@ func TestRemovedInputsAreRejectedHTTP(t *testing.T) {
 	server := api.NewServer(optimization.NewService(optimization.NewDefaultRegistry()), "http://localhost:5173")
 	for _, body := range []string{
 		`{"grid":{"cols":1,"rows":1,"activeVertices":["0,0"]},"startPoints":["0,0"],"algorithm":"weighted-voronoi"}`,
-		`{"grid":{"dimensions":3,"depth":1,"cols":1,"rows":1,"activeVertices":["0,0"]},"startPoints":["0,0"],"algorithm":"ls-mcpp"}`,
+		`{"grid":{"dimensions":3,"depth":1,"cols":1,"rows":1,"activeVertices":["0,0"]},"startPoints":["0,0"],"algorithm":"disjoint"}`,
 	} {
 		recorder := httptest.NewRecorder()
 		server.Routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/simulate", strings.NewReader(body)))

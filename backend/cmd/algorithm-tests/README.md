@@ -6,7 +6,7 @@ Uruchom z katalogu `backend`:
 go run .\cmd\algorithm-tests
 ```
 
-Polecenie automatycznie uruchamia R (`ls-mcpp`) i H (`ls-mcpp-overlap`) na każdej
+Polecenie automatycznie uruchamia R (`disjoint`) i H (`hybrid`) na każdej
 planszy `.txt` z `internal/test_boards`. Wynik to CSV: plansza, algorytm,
 makespan, teoretyczne minimum i procent różnicy względem minimum. Nie są
 wypisywane trasy ani dodatkowe diagnostyki; błędy trafiają na standardowe
@@ -21,7 +21,7 @@ współdzielonych pól. Dodatkowo próbuje podziału z ziarnami wybranymi metod�
 farthest-point, używa niszczenia fragmentów o różnej wielkości i poprawia
 kolejność celów lokalnym 2-opt. Na końcu próbuje też przeliczyć każdą trasę
 przez wszystkie odwiedzone przez nią pola, zachowując nową trasę tylko przy
-poprawie wyniku. Referencyjny przebieg LS-MCPP i końcowe poprawianie tras
+poprawie wyniku. Referencyjny przebieg R i końcowe poprawianie tras
 zwiększają czas wykonania H.
 
 Testy runnera:
@@ -48,8 +48,8 @@ oraz czasem samego `Solve`; zapisuje również globalne dolne ograniczenie
 Przykłady:
 
 ```powershell
-go run .\cmd\algorithm-tests experiment -board corridor-double-room -seed 1 -return -algorithm ls-mcpp-overlap
-go run .\cmd\algorithm-tests experiment -size 50 -seed 1 -algorithm ls-mcpp
+go run .\cmd\algorithm-tests experiment -board corridor-double-room -seed 1 -return -algorithm hybrid
+go run .\cmd\algorithm-tests experiment -size 50 -seed 1 -algorithm disjoint
 ```
 
 Tryb `-algorithm lower-bound` zwraca samo `LB` i nie uruchamia żadnej
@@ -64,9 +64,16 @@ cały czas `Solve`. H uruchamia również bazowy wariant R.
 
 | `-algorithm`            | Nazwa w pracy            | Opis |
 |-------------------------|--------------------------|------|
-| `ls-mcpp`               | R (rozłączne)            | spójne, rozłączne regiony robotów |
-| `ls-mcpp-overlap-pure`  | N (nakładanie)           | nakładanie bez wewnętrznego przebiegu R i bez kandydata rozłącznego (`DisableBaseline`) |
-| `ls-mcpp-overlap`       | H (hybrydowy)            | nakładanie + przebieg R, wybór lepszego |
+| `disjoint` | R (rozłączne) | spójne, rozłączne regiony robotów |
+| `overlap`  | N (nakładanie) | nakładanie bez wewnętrznego przebiegu R i bez kandydata rozłącznego (`DisableBaseline`) |
+| `hybrid`   | H (hybrydowy) | nakładanie + przebieg R, wybór lepszego |
+
+Historyczne identyfikatory zapisane w wynikach są nadal akceptowane przez
+API i tryb `experiment`. Ich mapowanie znajduje się w
+`backend/internal/optimization/legacy_algorithm_names.go` oraz w
+`experiments/algorithm_ids.py`. Analiza i wznawianie serii rozpoznają zarówno
+stare, jak i nowe identyfikatory, bez modyfikowania zapisanych pomiarów.
+Konsolowe porównanie bez argumentów wypisuje nowe nazwy w kolumnie `algorithm`.
 
 Dodatkowe flagi trybu `experiment`:
 
@@ -90,6 +97,7 @@ python experiments\run.py main      # seria główna (limit 2 s)
 python experiments\run.py long      # seria z limitem 10 s dla 50/75/100
 python experiments\analyze.py       # tabele LaTeX, wykresy PDF, summary.json
 python experiments\routes.py 1      # rysunek tras (ziarno 1, bez powrotu)
+python -m unittest discover -s experiments -p "test_*.py" # test zgodności nazw
 ```
 
 Surowe wyniki trafiają do `experiments/results/*.jsonl`; przebiegi są

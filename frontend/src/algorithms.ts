@@ -1,7 +1,7 @@
 export const variants = [
-  { id: "ls-mcpp-overlap-pure", label: "N (nakładanie)" },
-  { id: "ls-mcpp", label: "R (rozłączne)" },
-  { id: "ls-mcpp-overlap", label: "H (hybrydowy)" },
+  { id: "overlap", label: "N (nakładanie)" },
+  { id: "disjoint", label: "R (rozłączne)" },
+  { id: "hybrid", label: "H (hybrydowy)" },
 ] as const;
 
 export function algorithmLabel(id: string): string {

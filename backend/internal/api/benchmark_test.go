@@ -36,7 +36,7 @@ func TestBenchmarkHTTPReturnsMeanMetrics(t *testing.T) {
 	server := api.NewServer(optimization.NewService(optimization.NewDefaultRegistry()), "http://localhost:5173")
 	body, err := json.Marshal(api.BenchmarkRequest{
 		BoardName:     "rectangle",
-		Algorithm:     "ls-mcpp",
+		Algorithm:     "disjoint",
 		SeedStart:     91,
 		SeedCount:     2,
 		TimeLimitMs:   1,
@@ -54,7 +54,7 @@ func TestBenchmarkHTTPReturnsMeanMetrics(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.BoardName != "rectangle" || result.Algorithm != "ls-mcpp" || result.SeedCount != 2 ||
+	if result.BoardName != "rectangle" || result.Algorithm != "disjoint" || result.SeedCount != 2 ||
 		result.MakespanMean <= 0 || result.ElapsedSecondsMean < 0 || result.GapPercentMean < 0 {
 		t.Fatalf("unexpected benchmark result: %+v", result)
 	}
@@ -62,7 +62,7 @@ func TestBenchmarkHTTPReturnsMeanMetrics(t *testing.T) {
 
 func TestRandomBenchmarkHTTP(t *testing.T) {
 	server := api.NewServer(optimization.NewService(optimization.NewDefaultRegistry()), "http://localhost:5173")
-	body := `{"randomBoard":{"cols":5,"rows":5,"obstaclePercent":20,"robotCount":1},"algorithm":"ls-mcpp","seedStart":7,"seedCount":2,"timeLimitMs":1}`
+	body := `{"randomBoard":{"cols":5,"rows":5,"obstaclePercent":20,"robotCount":1},"algorithm":"disjoint","seedStart":7,"seedCount":2,"timeLimitMs":1}`
 	recorder := httptest.NewRecorder()
 	server.Routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/benchmark", bytes.NewBufferString(body)))
 	if recorder.Code != http.StatusOK {
@@ -79,7 +79,7 @@ func TestRandomBenchmarkHTTP(t *testing.T) {
 
 func TestBenchmarkThesisVariants(t *testing.T) {
 	server := api.NewServer(optimization.NewService(optimization.NewDefaultRegistry()), "http://localhost:5173")
-	for _, algorithm := range []string{"ls-mcpp", "ls-mcpp-overlap-pure", "ls-mcpp-overlap"} {
+	for _, algorithm := range []string{"disjoint", "overlap", "hybrid"} {
 		body, err := json.Marshal(api.BenchmarkRequest{BoardName: "rectangle", Algorithm: algorithm, SeedCount: 1, TimeLimitMs: 1})
 		if err != nil {
 			t.Fatal(err)
@@ -106,11 +106,11 @@ func TestBenchmarkRejectsInvalidRequest(t *testing.T) {
 	server := api.NewServer(optimization.NewService(optimization.NewDefaultRegistry()), "http://localhost:5173")
 	for _, body := range []string{
 		`{}`,
-		`{"boardName":"missing","algorithm":"ls-mcpp","seedCount":1,"timeLimitMs":100}`,
-		`{"randomBoard":{"cols":3,"rows":2,"obstaclePercent":101,"robotCount":1},"algorithm":"ls-mcpp","seedCount":1,"timeLimitMs":100}`,
+		`{"boardName":"missing","algorithm":"disjoint","seedCount":1,"timeLimitMs":100}`,
+		`{"randomBoard":{"cols":3,"rows":2,"obstaclePercent":101,"robotCount":1},"algorithm":"disjoint","seedCount":1,"timeLimitMs":100}`,
 		`{"boardName":"rectangle","algorithm":"not-an-algorithm","seedCount":1,"timeLimitMs":100}`,
-		`{"boardName":"rectangle","algorithm":"ls-mcpp","seedCount":101,"timeLimitMs":100}`,
-		`{"boardName":"rectangle","algorithm":"ls-mcpp","seedCount":1,"timeLimitMs":30001}`,
+		`{"boardName":"rectangle","algorithm":"disjoint","seedCount":101,"timeLimitMs":100}`,
+		`{"boardName":"rectangle","algorithm":"disjoint","seedCount":1,"timeLimitMs":30001}`,
 	} {
 		recorder := httptest.NewRecorder()
 		server.Routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/benchmark", bytes.NewBufferString(body)))

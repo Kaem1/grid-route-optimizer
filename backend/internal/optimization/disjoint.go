@@ -8,34 +8,30 @@ import (
 	"grid-route-optimizer/internal/graph"
 )
 
-// LSMCPP implements stage I of LS-MCPP (Large-Scale Multi-Robot Coverage
-// Path Planning on Grids), without the path deconfliction stage: the
-// reachable vertices are split into disjoint subsets, each connected with
-// its agent's start point, and improved by Large Neighborhood Search
-// (destroy + repair). The objective is lexicographic: the longest route
-// first, the sum of route lengths second.
-type LSMCPP struct {
+// DisjointOptimizer improves a connected partition with large neighborhood
+// search, minimizing the longest route and then the sum of route lengths.
+type DisjointOptimizer struct {
 	// MaxIterations limits the LNS loop; 0 selects a size-dependent default.
 	MaxIterations int
-	// TimeLimit limits the LNS loop; 0 selects defaultLSMCPPTimeLimit.
+	// TimeLimit limits the LNS loop; 0 selects defaultSearchTimeLimit.
 	TimeLimit time.Duration
 	// Trace, when non-nil, receives stage timings; it does not affect Solve.
 	Trace *SolveTrace
 }
 
 const (
-	defaultLSMCPPTimeLimit = 2 * time.Second
-	lsmcppMinIterations    = 500
-	lsmcppMaxIterations    = 20000
-	lsmcppIterationsPerV   = 20
+	defaultSearchTimeLimit    = 2 * time.Second
+	searchMinIterations       = 500
+	searchMaxIterations       = 20000
+	searchIterationsPerVertex = 20
 )
 
 // Name identifies this algorithm for the API/registry.
-func (LSMCPP) Name() string { return "ls-mcpp" }
+func (DisjointOptimizer) Name() string { return DisjointAlgorithm }
 
 // Solve builds an initial connected partition, improves it with LNS and
 // routes the best partition found with RouteRegion.
-func (a LSMCPP) Solve(problem Problem) (Solution, error) {
+func (a DisjointOptimizer) Solve(problem Problem) (Solution, error) {
 	if err := validateProblem(problem); err != nil {
 		return Solution{}, err
 	}
@@ -56,7 +52,7 @@ func (a LSMCPP) Solve(problem Problem) (Solution, error) {
 	regions := initialPartition(g, starts)
 	costs := make([]int, len(starts))
 	for i, start := range starts {
-		cost, err := lsmcppRegionCost(g, regions[i], start, problem.ReturnToStart)
+		cost, err := disjointRegionCost(g, regions[i], start, problem.ReturnToStart)
 		if err != nil {
 			return Solution{}, fmt.Errorf("agent %d: %w", i, err)
 		}
@@ -73,7 +69,7 @@ func (a LSMCPP) Solve(problem Problem) (Solution, error) {
 	}
 
 	if err := ValidatePartition(g, starts, regions); err != nil {
-		return Solution{}, fmt.Errorf("ls-mcpp produced an invalid partition: %w", err)
+		return Solution{}, fmt.Errorf("disjoint produced an invalid partition: %w", err)
 	}
 	stageStart = time.Now()
 	walks, finalCosts, err := routeAllRegions(g, starts, regions, problem.ReturnToStart)
@@ -85,12 +81,12 @@ func (a LSMCPP) Solve(problem Problem) (Solution, error) {
 	}
 	solution := buildSolution(problem, walks, finalCosts)
 	if err := ValidateSolution(problem, solution); err != nil {
-		return Solution{}, fmt.Errorf("ls-mcpp produced an invalid solution: %w", err)
+		return Solution{}, fmt.Errorf("disjoint produced an invalid solution: %w", err)
 	}
 	return solution, nil
 }
 
-func lsmcppRegionCost(g *graph.Graph, region map[graph.VertexID]bool, start graph.VertexID, returnToStart bool) (int, error) {
+func disjointRegionCost(g *graph.Graph, region map[graph.VertexID]bool, start graph.VertexID, returnToStart bool) (int, error) {
 	var walk []graph.VertexID
 	var err error
 	if returnToStart {
@@ -243,7 +239,7 @@ func initialPartition(g *graph.Graph, starts []graph.VertexID) []map[graph.Verte
 // rest stays connected with its start), repairs by attaching the fragment
 // cells to adjacent agents, and keeps the result if it is not worse in
 // (makespan, total).
-func (a LSMCPP) improve(problem Problem, initial []map[graph.VertexID]bool, initCosts []int) []map[graph.VertexID]bool {
+func (a DisjointOptimizer) improve(problem Problem, initial []map[graph.VertexID]bool, initCosts []int) []map[graph.VertexID]bool {
 	g, starts := problem.Graph, problem.StartPoints
 	if len(starts) < 2 {
 		return initial
@@ -251,17 +247,17 @@ func (a LSMCPP) improve(problem Problem, initial []map[graph.VertexID]bool, init
 
 	iterations := a.MaxIterations
 	if iterations <= 0 {
-		iterations = lsmcppIterationsPerV * g.VertexCount()
-		if iterations < lsmcppMinIterations {
-			iterations = lsmcppMinIterations
+		iterations = searchIterationsPerVertex * g.VertexCount()
+		if iterations < searchMinIterations {
+			iterations = searchMinIterations
 		}
-		if iterations > lsmcppMaxIterations {
-			iterations = lsmcppMaxIterations
+		if iterations > searchMaxIterations {
+			iterations = searchMaxIterations
 		}
 	}
 	limit := a.TimeLimit
 	if limit <= 0 {
-		limit = defaultLSMCPPTimeLimit
+		limit = defaultSearchTimeLimit
 	}
 	deadline := time.Now().Add(limit)
 
@@ -321,7 +317,7 @@ func (a LSMCPP) improve(problem Problem, initial []map[graph.VertexID]bool, init
 		newCosts := append([]int(nil), costs...)
 		valid := true
 		for i, region := range changed {
-			cost, err := lsmcppRegionCost(g, region, starts[i], problem.ReturnToStart)
+			cost, err := disjointRegionCost(g, region, starts[i], problem.ReturnToStart)
 			if err != nil {
 				valid = false
 				break

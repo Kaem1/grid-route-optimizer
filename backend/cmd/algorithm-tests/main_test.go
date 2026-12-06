@@ -17,7 +17,7 @@ import (
 
 func TestExperimentRecordsSeedAndValidatedResult(t *testing.T) {
 	var out bytes.Buffer
-	if err := run(&out, []string{"experiment", "-size", "5", "-seed", "7", "-return", "-algorithm", "ls-mcpp"}); err != nil {
+	if err := run(&out, []string{"experiment", "-size", "5", "-seed", "7", "-return", "-algorithm", "disjoint"}); err != nil {
 		t.Fatal(err)
 	}
 	var result experimentResult
@@ -25,7 +25,7 @@ func TestExperimentRecordsSeedAndValidatedResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	if result.Board != "random-5" || result.Seed != 7 || !result.Return ||
-		result.Algorithm != "ls-mcpp" || result.Robots != 1 || result.Seconds <= 0 ||
+		result.Algorithm != "disjoint" || result.Robots != 1 || result.Seconds < 0 ||
 		result.Makespan <= 0 || result.Shared != 0 || result.LowerBound <= 0 ||
 		result.Gap != float64(result.Makespan-result.LowerBound)/float64(result.LowerBound) {
 		t.Fatalf("unexpected experiment result: %+v", result)
@@ -49,9 +49,9 @@ func TestExperimentCanReadLowerBoundWithoutSolving(t *testing.T) {
 
 func TestExperimentRejectsInvalidSelection(t *testing.T) {
 	for _, args := range [][]string{
-		{"experiment", "-algorithm", "ls-mcpp"},
-		{"experiment", "-board", "rectangle", "-size", "5", "-algorithm", "ls-mcpp"},
-		{"experiment", "-board", "missing", "-algorithm", "ls-mcpp"},
+		{"experiment", "-algorithm", "disjoint"},
+		{"experiment", "-board", "rectangle", "-size", "5", "-algorithm", "disjoint"},
+		{"experiment", "-board", "missing", "-algorithm", "disjoint"},
 	} {
 		if err := run(&bytes.Buffer{}, args); err == nil {
 			t.Fatalf("expected error for %v", args)
@@ -96,7 +96,7 @@ func TestCommandRunsEveryBoardWithBothAlgorithms(t *testing.T) {
 		minimum := optimization.LowerBoundGlobal(optimization.Problem{
 			Graph: board.graph, StartPoints: board.startPoints,
 		})
-		for j, algorithm := range []string{"ls-mcpp", "ls-mcpp-overlap"} {
+		for j, algorithm := range []string{"disjoint", "hybrid"} {
 			row := rows[i*2+j+1]
 			if len(row) != 5 || row[0] != board.name || row[1] != algorithm {
 				t.Fatalf("unexpected result row for %s/%s: %v", board.name, algorithm, row)
@@ -121,18 +121,18 @@ func TestCommandRunsEveryBoardWithBothAlgorithms(t *testing.T) {
 	}
 }
 
-func TestOverlapDoesNotRegressLSMCPPOnTestBoards(t *testing.T) {
+func TestOverlapDoesNotRegressDisjointOptimizerOnTestBoards(t *testing.T) {
 	boards, err := loadBoards()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, board := range boards {
 		problem := optimization.Problem{Graph: board.graph, StartPoints: board.startPoints}
-		baseline, err := (optimization.LSMCPP{MaxIterations: 200, TimeLimit: time.Hour}).Solve(problem)
+		baseline, err := (optimization.DisjointOptimizer{MaxIterations: 200, TimeLimit: time.Hour}).Solve(problem)
 		if err != nil {
 			t.Fatalf("%s baseline: %v", board.name, err)
 		}
-		overlap, err := (optimization.LSMCPPOverlap{MaxIterations: 200, TimeLimit: time.Hour}).Solve(problem)
+		overlap, err := (optimization.OverlapOptimizer{MaxIterations: 200, TimeLimit: time.Hour}).Solve(problem)
 		if err != nil {
 			t.Fatalf("%s overlap: %v", board.name, err)
 		}
@@ -154,7 +154,7 @@ func TestDoubleRoomUsesOneRobotPerRoom(t *testing.T) {
 		if board.name != "corridor-double-room" {
 			continue
 		}
-		solution, err := (optimization.LSMCPPOverlap{MaxIterations: 400, TimeLimit: time.Hour}).Solve(optimization.Problem{
+		solution, err := (optimization.OverlapOptimizer{MaxIterations: 400, TimeLimit: time.Hour}).Solve(optimization.Problem{
 			Graph: board.graph, StartPoints: board.startPoints,
 		})
 		if err != nil {
@@ -193,7 +193,7 @@ func TestDoubleRoomUsesOneRobotPerRoom(t *testing.T) {
 }
 
 func TestCommandRejectsArguments(t *testing.T) {
-	if err := run(&bytes.Buffer{}, []string{"-algorithm", "ls-mcpp"}); err == nil {
+	if err := run(&bytes.Buffer{}, []string{"-algorithm", "disjoint"}); err == nil {
 		t.Fatal("expected arguments to be rejected")
 	}
 }

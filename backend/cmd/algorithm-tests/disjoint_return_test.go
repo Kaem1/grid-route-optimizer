@@ -7,7 +7,7 @@ import (
 	"grid-route-optimizer/internal/optimization"
 )
 
-func TestLSMCPPReturnRectangleDoesNotRegressInitialRoute(t *testing.T) {
+func TestDisjointOptimizerReturnRectangleDoesNotRegressInitialRoute(t *testing.T) {
 	boards, err := loadBoards()
 	if err != nil {
 		t.Fatal(err)
@@ -30,11 +30,11 @@ func TestLSMCPPReturnRectangleDoesNotRegressInitialRoute(t *testing.T) {
 		ReturnToStart: true,
 		Seed:          1,
 	}
-	initial, err := (optimization.LSMCPP{MaxIterations: 1, TimeLimit: time.Nanosecond}).Solve(problem)
+	initial, err := (optimization.DisjointOptimizer{MaxIterations: 1, TimeLimit: time.Nanosecond}).Solve(problem)
 	if err != nil {
 		t.Fatalf("initial partition: %v", err)
 	}
-	result, err := (optimization.LSMCPP{MaxIterations: 2000, TimeLimit: 2 * time.Second}).Solve(problem)
+	result, err := (optimization.DisjointOptimizer{MaxIterations: 2000, TimeLimit: 2 * time.Second}).Solve(problem)
 	if err != nil {
 		t.Fatalf("improved partition: %v", err)
 	}

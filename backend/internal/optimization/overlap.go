@@ -11,12 +11,12 @@ import (
 	"grid-route-optimizer/internal/graph"
 )
 
-// LSMCPPOverlap searches target assignments, seeded by both real starts and
-// graph-wide farthest points, while retaining the ordinary LS-MCPP baseline.
-type LSMCPPOverlap struct {
+// OverlapOptimizer searches target assignments and optionally retains the
+// disjoint candidate for the hybrid variant.
+type OverlapOptimizer struct {
 	MaxIterations int
 	TimeLimit     time.Duration
-	// DisableBaseline turns off the inner disjoint LS-MCPP run and its
+	// DisableBaseline turns off the inner disjoint run and its
 	// candidate in the final choice, giving a pure overlap variant. The zero
 	// value keeps the hybrid behaviour used by the application.
 	DisableBaseline bool
@@ -321,9 +321,14 @@ func (s *overlapPathSearch) cachedPaths(start graph.VertexID) (shortestPaths, bo
 	return shortestPaths{}, false
 }
 
-func (LSMCPPOverlap) Name() string { return "ls-mcpp-overlap" }
+func (a OverlapOptimizer) Name() string {
+	if a.DisableBaseline {
+		return PureOverlapAlgorithm
+	}
+	return HybridAlgorithm
+}
 
-func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
+func (a OverlapOptimizer) Solve(problem Problem) (Solution, error) {
 	if err := validateProblem(problem); err != nil {
 		return Solution{}, err
 	}
@@ -354,9 +359,9 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 			baselineTrace = &SolveTrace{}
 			a.Trace.Baseline = baselineTrace
 		}
-		baseline, err := (LSMCPP{MaxIterations: a.MaxIterations, TimeLimit: a.TimeLimit, Trace: baselineTrace}).Solve(problem)
+		baseline, err := (DisjointOptimizer{MaxIterations: a.MaxIterations, TimeLimit: a.TimeLimit, Trace: baselineTrace}).Solve(problem)
 		if err != nil {
-			return Solution{}, fmt.Errorf("ls-mcpp baseline: %w", err)
+			return Solution{}, fmt.Errorf("disjoint baseline: %w", err)
 		}
 		bestWalks = make([][]graph.VertexID, len(baseline.Routes))
 		for i, route := range baseline.Routes {
@@ -390,17 +395,17 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 	stageStart = time.Now()
 	iterations := a.MaxIterations
 	if iterations <= 0 {
-		iterations = lsmcppIterationsPerV * g.VertexCount()
-		if iterations < lsmcppMinIterations {
-			iterations = lsmcppMinIterations
+		iterations = searchIterationsPerVertex * g.VertexCount()
+		if iterations < searchMinIterations {
+			iterations = searchMinIterations
 		}
-		if iterations > lsmcppMaxIterations {
-			iterations = lsmcppMaxIterations
+		if iterations > searchMaxIterations {
+			iterations = searchMaxIterations
 		}
 	}
 	limit := a.TimeLimit
 	if limit <= 0 {
-		limit = defaultLSMCPPTimeLimit
+		limit = defaultSearchTimeLimit
 	}
 	deadline := time.Now().Add(limit)
 	rng := rand.New(rand.NewSource(problem.Seed))
@@ -538,7 +543,7 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 	}
 	solution := buildSolution(problem, walks, assignmentCosts(walks))
 	if err := ValidateSolution(problem, solution); err != nil {
-		return Solution{}, fmt.Errorf("ls-mcpp-overlap produced an invalid solution: %w", err)
+		return Solution{}, fmt.Errorf("hybrid produced an invalid solution: %w", err)
 	}
 	if a.Trace != nil {
 		a.Trace.PostSeconds = secondsSince(stageStart)
@@ -564,7 +569,7 @@ func (a LSMCPPOverlap) Solve(problem Problem) (Solution, error) {
 	}
 	solution = buildSolution(problem, walks, assignmentCosts(walks))
 	if err := ValidateSolution(problem, solution); err != nil {
-		return Solution{}, fmt.Errorf("ls-mcpp-overlap produced an invalid solution: %w", err)
+		return Solution{}, fmt.Errorf("hybrid produced an invalid solution: %w", err)
 	}
 	return solution, nil
 }

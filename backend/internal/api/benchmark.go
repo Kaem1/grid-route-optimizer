@@ -64,14 +64,7 @@ func (s *Server) handleBenchmark(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	foundAlgorithm := false
-	for _, name := range s.simulation.AlgorithmNames() {
-		if name == req.Algorithm {
-			foundAlgorithm = true
-			break
-		}
-	}
-	if !foundAlgorithm {
+	if !s.simulation.SupportsAlgorithm(req.Algorithm) {
 		s.writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown algorithm %q", req.Algorithm))
 		return
 	}

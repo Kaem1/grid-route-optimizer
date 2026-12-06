@@ -2,7 +2,6 @@ package optimization
 
 import (
 	"fmt"
-	"sort"
 	"time"
 
 	"grid-route-optimizer/internal/graph"
@@ -14,23 +13,40 @@ type Service struct {
 	registry *Registry
 }
 
-const PureOverlapAlgorithm = "ls-mcpp-overlap-pure"
+const (
+	DisjointAlgorithm    = "disjoint"
+	PureOverlapAlgorithm = "overlap"
+	HybridAlgorithm      = "hybrid"
+)
 
 // NewService builds a Service backed by the given algorithm registry.
 func NewService(registry *Registry) *Service {
 	return &Service{registry: registry}
 }
 
-// AlgorithmNames lists the algorithms available for simulation requests.
+// AlgorithmNames lists the available user-facing variants.
 func (s *Service) AlgorithmNames() []string {
-	names := s.registry.Names()
-	if algorithm, ok := s.registry.Get("ls-mcpp-overlap"); ok {
-		if _, ok := algorithm.(LSMCPPOverlap); ok {
-			names = append(names, PureOverlapAlgorithm)
-			sort.Strings(names)
+	names := make([]string, 0, 3)
+	for _, name := range []string{DisjointAlgorithm, HybridAlgorithm, PureOverlapAlgorithm} {
+		if s.SupportsAlgorithm(name) {
+			names = append(names, name)
 		}
 	}
 	return names
+}
+
+// SupportsAlgorithm checks registered algorithms and compatible legacy names.
+func (s *Service) SupportsAlgorithm(name string) bool {
+	name = NormalizeAlgorithmName(name)
+	if _, ok := s.registry.Get(name); ok {
+		return true
+	}
+	if name == PureOverlapAlgorithm {
+		algorithm, ok := s.registry.Get(HybridAlgorithm)
+		_, supportsOverlap := algorithm.(OverlapOptimizer)
+		return ok && supportsOverlap
+	}
+	return false
 }
 
 // Simulate validates inputs and runs the requested algorithm.
@@ -41,12 +57,16 @@ func (s *Service) Simulate(spec grid.GridSpec, startPointIDs []string, algorithm
 // SimulateWithOptions also sets the repeatable random seed and, for LNS
 // algorithms, an optional per-run time limit.
 func (s *Service) SimulateWithOptions(spec grid.GridSpec, startPointIDs []string, algorithmName string, returnToStart bool, seed int64, timeLimit time.Duration) (Solution, error) {
+	algorithmName = NormalizeAlgorithmName(algorithmName)
 	if algorithmName == PureOverlapAlgorithm {
-		algorithm, ok := s.registry.Get("ls-mcpp-overlap")
+		if algorithm, ok := s.registry.Get(PureOverlapAlgorithm); ok {
+			return simulateWithAlgorithm(spec, startPointIDs, algorithm, returnToStart, seed, timeLimit)
+		}
+		algorithm, ok := s.registry.Get(HybridAlgorithm)
 		if !ok {
 			return Solution{}, fmt.Errorf("unknown algorithm %q", algorithmName)
 		}
-		overlap, ok := algorithm.(LSMCPPOverlap)
+		overlap, ok := algorithm.(OverlapOptimizer)
 		if !ok {
 			return Solution{}, fmt.Errorf("algorithm %q does not support pure overlap", algorithmName)
 		}
@@ -62,10 +82,10 @@ func (s *Service) SimulateWithOptions(spec grid.GridSpec, startPointIDs []string
 
 func simulateWithAlgorithm(spec grid.GridSpec, startPointIDs []string, algorithm Algorithm, returnToStart bool, seed int64, timeLimit time.Duration) (Solution, error) {
 	switch configured := algorithm.(type) {
-	case LSMCPP:
+	case DisjointOptimizer:
 		configured.TimeLimit = timeLimit
 		algorithm = configured
-	case LSMCPPOverlap:
+	case OverlapOptimizer:
 		configured.TimeLimit = timeLimit
 		algorithm = configured
 	}

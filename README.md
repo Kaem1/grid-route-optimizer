@@ -55,6 +55,10 @@ a następnie uruchom symulację. Dostępne są:
 - **R (rozłączne)** — każdy robot pokrywa swój spójny region;
 - **H (hybrydowy)** — łączy podejścia i wybiera lepsze rozwiązanie.
 
+Identyfikatory wariantów w API i runnerze to odpowiednio `overlap`,
+`disjoint` i `hybrid`. Dla zgodności API przyjmuje też historyczne
+identyfikatory, ale nie umieszcza ich na liście dostępnych wariantów.
+
 Odtwarzanie pozwala przechodzić krokami, zmieniać prędkość i przeglądać
 metryki. Przycisk **Porównaj algorytmy** uruchamia warianty kolejno na tej
 samej planszy bez odtwarzania tras; pokazany tam czas obejmuje komunikację.

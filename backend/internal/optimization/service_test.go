@@ -9,7 +9,7 @@ import (
 )
 
 func newService() *optimization.Service {
-	registry := optimization.NewRegistry(optimization.LSMCPP{})
+	registry := optimization.NewRegistry(optimization.DisjointOptimizer{})
 	return optimization.NewService(registry)
 }
 
@@ -20,11 +20,11 @@ func TestBenchmarkOverlapVariantsKeepDistinctBaselineBehavior(t *testing.T) {
 		wantBaseline bool
 	}{
 		{optimization.PureOverlapAlgorithm, false},
-		{"ls-mcpp-overlap", true},
+		{"hybrid", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			trace := &optimization.SolveTrace{}
-			service := optimization.NewService(optimization.NewRegistry(optimization.LSMCPPOverlap{MaxIterations: 1, Trace: trace}))
+			service := optimization.NewService(optimization.NewRegistry(optimization.OverlapOptimizer{MaxIterations: 1, Trace: trace}))
 			_, err := service.SimulateWithOptions(spec, []string{"0,0", "1,1"}, test.name, false, 1, time.Second)
 			if err != nil {
 				t.Fatal(err)
@@ -43,7 +43,7 @@ func TestServiceSimulateHappyPath(t *testing.T) {
 		ActiveVertices: []string{"0,0", "1,0"},
 	}
 
-	solution, err := newService().Simulate(spec, []string{"0,0"}, "ls-mcpp", false)
+	solution, err := newService().Simulate(spec, []string{"0,0"}, "disjoint", false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestServiceSimulateRejectsUnknownAlgorithm(t *testing.T) {
 
 func TestServiceSimulateRejectsStartPointOutsideBoard(t *testing.T) {
 	spec := grid.GridSpec{Cols: 2, Rows: 1, ActiveVertices: []string{"0,0"}}
-	_, err := newService().Simulate(spec, []string{"1,0"}, "ls-mcpp", false)
+	_, err := newService().Simulate(spec, []string{"1,0"}, "disjoint", false)
 	if err == nil {
 		t.Fatal("expected an error for a start point that is not an active cell")
 	}
@@ -70,7 +70,7 @@ func TestServiceSimulateRejectsStartPointOutsideBoard(t *testing.T) {
 
 func TestServiceSimulateRejectsEmptyStartPoints(t *testing.T) {
 	spec := grid.GridSpec{Cols: 1, Rows: 1, ActiveVertices: []string{"0,0"}}
-	_, err := newService().Simulate(spec, nil, "ls-mcpp", false)
+	_, err := newService().Simulate(spec, nil, "disjoint", false)
 	if err == nil {
 		t.Fatal("expected an error when no start points are provided")
 	}

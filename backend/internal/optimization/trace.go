@@ -6,7 +6,7 @@ import "time"
 // filled only when an algorithm is given a non-nil Trace and never changes
 // the search itself.
 type SolveTrace struct {
-	// BaselineSeconds is the inner disjoint LS-MCPP run of the hybrid
+	// BaselineSeconds is the inner disjoint run of the hybrid
 	// overlap variant (zero when that run is disabled).
 	BaselineSeconds float64 `json:"baseline_seconds"`
 	// InitSeconds covers initial partitions/assignments and their routing.

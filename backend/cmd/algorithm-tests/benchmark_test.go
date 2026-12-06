@@ -13,8 +13,8 @@ func BenchmarkCurrentAlgorithms(b *testing.B) {
 		b.Fatal(err)
 	}
 	algorithms := []optimization.Algorithm{
-		optimization.LSMCPP{},
-		optimization.LSMCPPOverlap{},
+		optimization.DisjointOptimizer{},
+		optimization.OverlapOptimizer{},
 	}
 
 	for _, board := range boards {

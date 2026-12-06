@@ -64,9 +64,9 @@ func TestPerfEquivalence(t *testing.T) {
 			for _, variant := range []string{"R", "N", "H"} {
 				problem := optimization.Problem{Graph: inst.g, StartPoints: inst.starts, ReturnToStart: closed, Seed: inst.seed}
 				configStart := time.Now()
-				var algorithm optimization.Algorithm = optimization.LSMCPPOverlap{MaxIterations: inst.iters, TimeLimit: time.Hour, DisableBaseline: variant == "N"}
+				var algorithm optimization.Algorithm = optimization.OverlapOptimizer{MaxIterations: inst.iters, TimeLimit: time.Hour, DisableBaseline: variant == "N"}
 				if variant == "R" {
-					algorithm = optimization.LSMCPP{MaxIterations: inst.iters * 20, TimeLimit: time.Hour}
+					algorithm = optimization.DisjointOptimizer{MaxIterations: inst.iters * 20, TimeLimit: time.Hour}
 				}
 				solution, err := algorithm.Solve(problem)
 				if err != nil {

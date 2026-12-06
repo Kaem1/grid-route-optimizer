@@ -19,18 +19,19 @@ import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402
 import numpy as np  # noqa: E402
 
+from algorithm_ids import DISJOINT, HYBRID, OVERLAP, normalize_algorithm  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
 THESIS = ROOT.parents[1] / "latex" / "szablon_pracy_dyplomowej_w_latex_1_"
 TABLES = THESIS / "chapters" / "chapter2" / "tables"
 IMAGES = THESIS / "images"
 
-R, O, H = "ls-mcpp", "ls-mcpp-overlap-pure", "ls-mcpp-overlap"
-VARIANTS = (R, O, H)
-LABELS = {R: "Wariant rozłączny", O: "Wariant z nakładaniem", H: "Wariant hybrydowy"}
-SHORT = {R: "R", O: "N", H: "H"}
-COLORS = {R: "#0072B2", O: "#D55E00", H: "#009E73"}
-MARKERS = {R: "o", O: "s", H: "^"}
+VARIANTS = (DISJOINT, OVERLAP, HYBRID)
+LABELS = {DISJOINT: "Wariant rozłączny", OVERLAP: "Wariant z nakładaniem", HYBRID: "Wariant hybrydowy"}
+SHORT = {DISJOINT: "R", OVERLAP: "N", HYBRID: "H"}
+COLORS = {DISJOINT: "#0072B2", OVERLAP: "#D55E00", HYBRID: "#009E73"}
+MARKERS = {DISJOINT: "o", OVERLAP: "s", HYBRID: "^"}
 BOARD_NAMES = {
     "rectangle": "Pokój",
     "maze": "Labirynt",
@@ -41,7 +42,7 @@ BOARD_NAMES = {
 }
 BOARDS = tuple(BOARD_NAMES)
 SIZES = (10, 20, 30, 50, 75, 100)
-PAIRS = ((O, R), (H, R), (H, O))
+PAIRS = ((OVERLAP, DISJOINT), (HYBRID, DISJOINT), (HYBRID, OVERLAP))
 RNG = np.random.default_rng(12345)
 
 plt.rcParams.update({
@@ -55,6 +56,8 @@ def load(name):
     if not path.exists():
         return []
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    for row in rows:
+        row["algorithm"] = normalize_algorithm(row["algorithm"])
     # LB is recomputed after the parity fix (closed walks have even length);
     # the algorithms do not use LB, so only the metric needs updating.
     lb_path = RESULTS / "lb.jsonl"
@@ -117,11 +120,11 @@ def write(name, text):
 def quality_rows(data, keys):
     lines = []
     for label, board, closed in keys:
-        lb = mean(series(data, board, closed, R, "lower_bound").values())
+        lb = mean(series(data, board, closed, DISJOINT, "lower_bound").values())
         cells = [label, mode(closed), num(lb)]
         cells += [num(mean(series(data, board, closed, a).values())) for a in VARIANTS]
         cells += [num(mean(series(data, board, closed, a, "total_length").values())) for a in VARIANTS]
-        cells += [num(mean(series(data, board, closed, a, "shared_vertices").values())) for a in (O, H)]
+        cells += [num(mean(series(data, board, closed, a, "shared_vertices").values())) for a in (OVERLAP, HYBRID)]
         lines.append(" & ".join(cells) + r" \\")
     return lines
 
@@ -162,7 +165,7 @@ def table_random(data):
 def table_instances(data):
     lines = []
     for s in SIZES:
-        rows = [r for r in data.get((f"random-{s}", False), {}).values() if r["algorithm"] == R]
+        rows = [r for r in data.get((f"random-{s}", False), {}).values() if r["algorithm"] == DISJOINT]
         if not rows:
             continue
         v = [r["vertices"] for r in rows]
@@ -223,7 +226,7 @@ def table_stages(data):
             rows = [r for (seed, alg), r in data.get((f"random-{s}", False), {}).items() if alg == a]
             if not rows:
                 continue
-            cells = [random_label(s) if a == R else "", SHORT[a]]
+            cells = [random_label(s) if a == DISJOINT else "", SHORT[a]]
             cells += [num(mean(stage(r, st) for r in rows), 2) for st in STAGES]
             own = [r["trace"] for r in rows]
             cells.append(num(mean(t["iterations"] for t in own), 0))
@@ -393,15 +396,15 @@ def summary_numbers(data):
                     "stopped_by_time": mean(r["trace"]["stopped_by_time"] for r in rows),
                     "shared_zero_share": mean(r["shared_vertices"] == 0 for r in rows),
                 }
-                if a in (O, H):
+                if a in (OVERLAP, HYBRID):
                     entry[SHORT[a]]["refine_gain"] = mean(
                         (r["trace"]["own_makespan"] if r["trace"]["chosen"] == "own" else r["trace"]["baseline_makespan"])
                         - r["makespan"] for r in rows)
-                if a == H:
+                if a == HYBRID:
                     entry["H"]["chosen_disjoint"] = sum(r["trace"]["chosen"] == "disjoint" for r in rows)
                     entry["H"]["own_better_than_baseline"] = sum(
                         r["trace"]["own_makespan"] < r["trace"]["baseline_makespan"] for r in rows)
-                if a == R:
+                if a == DISJOINT:
                     entry["R"]["surrogate"] = mean(r["trace"]["surrogate_makespan"] for r in rows)
             # makespan vs sum relation (paired, per seed)
             for a, b in PAIRS:

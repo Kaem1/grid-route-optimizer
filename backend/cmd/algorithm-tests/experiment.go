@@ -43,16 +43,16 @@ type experimentResult struct {
 }
 
 // experimentAlgorithm builds one of the three compared variants with an
-// optional diagnostic trace. "ls-mcpp-overlap" is the hybrid used by the
-// application; "ls-mcpp-overlap-pure" disables its inner disjoint run.
+// optional diagnostic trace. "hybrid" is the hybrid used by the
+// application; "overlap" disables its inner disjoint run.
 func experimentAlgorithm(name string, limit time.Duration, iterations int, trace *optimization.SolveTrace) (optimization.Algorithm, error) {
-	switch name {
-	case "ls-mcpp":
-		return optimization.LSMCPP{TimeLimit: limit, MaxIterations: iterations, Trace: trace}, nil
-	case "ls-mcpp-overlap":
-		return optimization.LSMCPPOverlap{TimeLimit: limit, MaxIterations: iterations, Trace: trace}, nil
-	case "ls-mcpp-overlap-pure":
-		return optimization.LSMCPPOverlap{TimeLimit: limit, MaxIterations: iterations, DisableBaseline: true, Trace: trace}, nil
+	switch optimization.NormalizeAlgorithmName(name) {
+	case optimization.DisjointAlgorithm:
+		return optimization.DisjointOptimizer{TimeLimit: limit, MaxIterations: iterations, Trace: trace}, nil
+	case optimization.HybridAlgorithm:
+		return optimization.OverlapOptimizer{TimeLimit: limit, MaxIterations: iterations, Trace: trace}, nil
+	case optimization.PureOverlapAlgorithm:
+		return optimization.OverlapOptimizer{TimeLimit: limit, MaxIterations: iterations, DisableBaseline: true, Trace: trace}, nil
 	}
 	return nil, fmt.Errorf("nieznany algorytm %q", name)
 }

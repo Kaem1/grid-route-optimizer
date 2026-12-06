@@ -25,7 +25,7 @@ func NewRegistry(algorithms ...Algorithm) *Registry {
 // NewDefaultRegistry returns the algorithms exposed by the backend and the
 // standalone scenario runner.
 func NewDefaultRegistry() *Registry {
-	return NewRegistry(STCBalancedCuts{}, LSMCPP{}, LSMCPPOverlap{})
+	return NewRegistry(STCBalancedCuts{}, DisjointOptimizer{}, OverlapOptimizer{})
 }
 
 // Get looks up an algorithm by name.

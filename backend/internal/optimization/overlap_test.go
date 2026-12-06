@@ -165,7 +165,7 @@ func TestOverlapObjectiveIncludesReturnAndBreaksTiesByTotal(t *testing.T) {
 	}
 	g, starts := overlapTestGrid(t, []string{"A...."})
 	for _, closed := range []bool{false, true} {
-		solution, err := (LSMCPPOverlap{}).Solve(Problem{Graph: g, StartPoints: starts, ReturnToStart: closed})
+		solution, err := (OverlapOptimizer{}).Solve(Problem{Graph: g, StartPoints: starts, ReturnToStart: closed})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -199,11 +199,11 @@ func TestOverlapTieBreakPreservesPrimaryObjectives(t *testing.T) {
 	}
 }
 
-func TestLSMCPPOverlapParallelRows(t *testing.T) {
+func TestOverlapOptimizerParallelRows(t *testing.T) {
 	g, starts := overlapTestGrid(t, []string{"A.........", "B........."})
 	for _, closed := range []bool{false, true} {
 		problem := Problem{Graph: g, StartPoints: starts, ReturnToStart: closed, Seed: 42}
-		solution, err := (LSMCPPOverlap{MaxIterations: 100, TimeLimit: 30 * time.Second}).Solve(problem)
+		solution, err := (OverlapOptimizer{MaxIterations: 100, TimeLimit: 30 * time.Second}).Solve(problem)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -304,7 +304,7 @@ func TestPruneOverlapWalksRemovesOnlyRedundantLoops(t *testing.T) {
 	}
 }
 
-func TestLSMCPPOverlapSharedCorridor(t *testing.T) {
+func TestOverlapOptimizerSharedCorridor(t *testing.T) {
 	g, starts := overlapTestGrid(t, []string{
 		"..........", "..........", "..........", "..........", "..........", "..........",
 		"####.#####", "####.#####", "####.#####", "###...####", "###A#B####",
@@ -312,11 +312,11 @@ func TestLSMCPPOverlapSharedCorridor(t *testing.T) {
 	for _, closed := range []bool{false, true} {
 		t.Run(fmt.Sprint(closed), func(t *testing.T) {
 			problem := Problem{Graph: g, StartPoints: starts, ReturnToStart: closed, Seed: 0}
-			initial, err := (LSMCPPOverlap{MaxIterations: 1, TimeLimit: time.Nanosecond}).Solve(problem)
+			initial, err := (OverlapOptimizer{MaxIterations: 1, TimeLimit: time.Nanosecond}).Solve(problem)
 			if err != nil {
 				t.Fatal(err)
 			}
-			solution, err := (LSMCPPOverlap{MaxIterations: 1000, TimeLimit: 30 * time.Second}).Solve(problem)
+			solution, err := (OverlapOptimizer{MaxIterations: 1000, TimeLimit: 30 * time.Second}).Solve(problem)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -350,10 +350,10 @@ func TestLSMCPPOverlapSharedCorridor(t *testing.T) {
 	}
 }
 
-func TestLSMCPPOverlapDeterministicWithFixedIterationBudget(t *testing.T) {
+func TestOverlapOptimizerDeterministicWithFixedIterationBudget(t *testing.T) {
 	g, starts := overlapTestGrid(t, []string{"A....", ".....", "....B"})
 	problem := Problem{Graph: g, StartPoints: starts, Seed: 42, ReturnToStart: true}
-	algorithm := LSMCPPOverlap{MaxIterations: 50, TimeLimit: 30 * time.Second}
+	algorithm := OverlapOptimizer{MaxIterations: 50, TimeLimit: 30 * time.Second}
 	first, err := algorithm.Solve(problem)
 	if err != nil {
 		t.Fatal(err)
@@ -367,10 +367,10 @@ func TestLSMCPPOverlapDeterministicWithFixedIterationBudget(t *testing.T) {
 	}
 }
 
-func TestLSMCPPOverlapDisconnectedAndInvalidInputs(t *testing.T) {
+func TestOverlapOptimizerDisconnectedAndInvalidInputs(t *testing.T) {
 	g, starts := overlapTestGrid(t, []string{"A..#..B"})
 	problem := Problem{Graph: g, StartPoints: starts, ReturnToStart: true}
-	solution, err := (LSMCPPOverlap{MaxIterations: 20}).Solve(problem)
+	solution, err := (OverlapOptimizer{MaxIterations: 20}).Solve(problem)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,13 +382,13 @@ func TestLSMCPPOverlapDisconnectedAndInvalidInputs(t *testing.T) {
 		{Graph: g, StartPoints: []graph.VertexID{starts[0], starts[0]}},
 		{Graph: g},
 	} {
-		if _, err := (LSMCPPOverlap{}).Solve(invalid); err == nil {
+		if _, err := (OverlapOptimizer{}).Solve(invalid); err == nil {
 			t.Fatalf("expected error for %+v", invalid)
 		}
 	}
 }
 
-func TestLSMCPPOverlapDisableBaselineSkipsDisjointRun(t *testing.T) {
+func TestOverlapOptimizerDisableBaselineSkipsDisjointRun(t *testing.T) {
 	g, starts := overlapTestGrid(t, []string{
 		"..........", "..........", "..........", "..........", "..........", "..........",
 		"####.#####", "####.#####", "####.#####", "###...####", "###A#B####",
@@ -396,7 +396,7 @@ func TestLSMCPPOverlapDisableBaselineSkipsDisjointRun(t *testing.T) {
 	for _, closed := range []bool{false, true} {
 		problem := Problem{Graph: g, StartPoints: starts, ReturnToStart: closed, Seed: 3}
 		pure := &SolveTrace{}
-		solution, err := (LSMCPPOverlap{MaxIterations: 200, TimeLimit: 30 * time.Second, DisableBaseline: true, Trace: pure}).Solve(problem)
+		solution, err := (OverlapOptimizer{MaxIterations: 200, TimeLimit: 30 * time.Second, DisableBaseline: true, Trace: pure}).Solve(problem)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -408,7 +408,7 @@ func TestLSMCPPOverlapDisableBaselineSkipsDisjointRun(t *testing.T) {
 		}
 
 		hybrid := &SolveTrace{}
-		if _, err := (LSMCPPOverlap{MaxIterations: 200, TimeLimit: 30 * time.Second, Trace: hybrid}).Solve(problem); err != nil {
+		if _, err := (OverlapOptimizer{MaxIterations: 200, TimeLimit: 30 * time.Second, Trace: hybrid}).Solve(problem); err != nil {
 			t.Fatal(err)
 		}
 		if hybrid.Baseline == nil || hybrid.BaselineMakespan == 0 || hybrid.Chosen == "" {
@@ -417,15 +417,15 @@ func TestLSMCPPOverlapDisableBaselineSkipsDisjointRun(t *testing.T) {
 	}
 }
 
-func TestLSMCPPOverlapTraceDoesNotChangeResult(t *testing.T) {
+func TestOverlapOptimizerTraceDoesNotChangeResult(t *testing.T) {
 	g, starts := overlapTestGrid(t, []string{"A....", ".....", "....B"})
 	problem := Problem{Graph: g, StartPoints: starts, Seed: 7}
 	for _, disable := range []bool{false, true} {
-		plain, err := (LSMCPPOverlap{MaxIterations: 50, TimeLimit: 30 * time.Second, DisableBaseline: disable}).Solve(problem)
+		plain, err := (OverlapOptimizer{MaxIterations: 50, TimeLimit: 30 * time.Second, DisableBaseline: disable}).Solve(problem)
 		if err != nil {
 			t.Fatal(err)
 		}
-		traced, err := (LSMCPPOverlap{MaxIterations: 50, TimeLimit: 30 * time.Second, DisableBaseline: disable, Trace: &SolveTrace{}}).Solve(problem)
+		traced, err := (OverlapOptimizer{MaxIterations: 50, TimeLimit: 30 * time.Second, DisableBaseline: disable, Trace: &SolveTrace{}}).Solve(problem)
 		if err != nil {
 			t.Fatal(err)
 		}

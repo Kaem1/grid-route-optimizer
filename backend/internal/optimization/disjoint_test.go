@@ -9,11 +9,11 @@ import (
 	"grid-route-optimizer/internal/routes"
 )
 
-func TestLSMCPPSingleVertex(t *testing.T) {
+func TestDisjointOptimizerSingleVertex(t *testing.T) {
 	g := graph.New()
 	g.AddVertex(graph.Vertex{ID: "0,0", X: 0, Y: 0})
 
-	solution, err := optimization.LSMCPP{}.Solve(optimization.Problem{
+	solution, err := optimization.DisjointOptimizer{}.Solve(optimization.Problem{
 		Graph:       g,
 		StartPoints: []graph.VertexID{"0,0"},
 	})
@@ -25,12 +25,12 @@ func TestLSMCPPSingleVertex(t *testing.T) {
 	}
 }
 
-func TestLSMCPPRejectsUnreachableCell(t *testing.T) {
+func TestDisjointOptimizerRejectsUnreachableCell(t *testing.T) {
 	g := graph.New()
 	g.AddVertex(graph.Vertex{ID: "0,0", X: 0, Y: 0})
 	g.AddVertex(graph.Vertex{ID: "5,5", X: 5, Y: 5})
 
-	_, err := optimization.LSMCPP{}.Solve(optimization.Problem{
+	_, err := optimization.DisjointOptimizer{}.Solve(optimization.Problem{
 		Graph:       g,
 		StartPoints: []graph.VertexID{"0,0"},
 	})
@@ -39,8 +39,8 @@ func TestLSMCPPRejectsUnreachableCell(t *testing.T) {
 	}
 }
 
-func TestLSMCPPRejectsDuplicateStarts(t *testing.T) {
-	_, err := optimization.LSMCPP{}.Solve(optimization.Problem{
+func TestDisjointOptimizerRejectsDuplicateStarts(t *testing.T) {
+	_, err := optimization.DisjointOptimizer{}.Solve(optimization.Problem{
 		Graph:       buildGrid(3, 3),
 		StartPoints: []graph.VertexID{"0,0", "0,0"},
 	})
@@ -49,13 +49,13 @@ func TestLSMCPPRejectsDuplicateStarts(t *testing.T) {
 	}
 }
 
-func TestLSMCPPCoversMultiRobotGrid(t *testing.T) {
+func TestDisjointOptimizerCoversMultiRobotGrid(t *testing.T) {
 	for _, returnToStart := range []bool{false, true} {
 		g := buildGrid(6, 5)
 		starts := []graph.VertexID{"0,0", "5,4", "5,0"}
 		problem := optimization.Problem{Graph: g, StartPoints: starts, ReturnToStart: returnToStart}
 
-		solution, err := optimization.LSMCPP{}.Solve(problem)
+		solution, err := optimization.DisjointOptimizer{}.Solve(problem)
 		if err != nil {
 			t.Fatalf("returnToStart=%v: unexpected error: %v", returnToStart, err)
 		}
@@ -71,18 +71,18 @@ func TestLSMCPPCoversMultiRobotGrid(t *testing.T) {
 	}
 }
 
-func TestLSMCPPIsDeterministic(t *testing.T) {
+func TestDisjointOptimizerIsDeterministic(t *testing.T) {
 	problem := optimization.Problem{
 		Graph:       buildGrid(5, 5),
 		StartPoints: []graph.VertexID{"0,0", "4,4"},
 		Seed:        42,
 	}
 
-	first, err := optimization.LSMCPP{}.Solve(problem)
+	first, err := optimization.DisjointOptimizer{}.Solve(problem)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	second, err := optimization.LSMCPP{}.Solve(problem)
+	second, err := optimization.DisjointOptimizer{}.Solve(problem)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -93,18 +93,18 @@ func TestLSMCPPIsDeterministic(t *testing.T) {
 
 // With every agent starting in the same corner, the BFS partition is badly
 // unbalanced; LNS must do at least as well as no iterations at all.
-func TestLSMCPPImprovesInitialPartition(t *testing.T) {
+func TestDisjointOptimizerImprovesInitialPartition(t *testing.T) {
 	problem := optimization.Problem{
 		Graph:       buildGrid(10, 4),
 		StartPoints: []graph.VertexID{"0,0", "1,0", "2,0"},
 		Seed:        1,
 	}
 
-	initial, err := optimization.LSMCPP{MaxIterations: 1, TimeLimit: 1}.Solve(problem)
+	initial, err := optimization.DisjointOptimizer{MaxIterations: 1, TimeLimit: 1}.Solve(problem)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	result, err := optimization.LSMCPP{MaxIterations: 3000}.Solve(problem)
+	result, err := optimization.DisjointOptimizer{MaxIterations: 3000}.Solve(problem)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

@@ -36,9 +36,9 @@ func TestPerfOverlap(t *testing.T) {
 	}
 	trace := &optimization.SolveTrace{}
 	started := time.Now()
-	var algorithm optimization.Algorithm = optimization.LSMCPPOverlap{MaxIterations: iters, TimeLimit: time.Hour, DisableBaseline: os.Getenv("PERF_ALG") != "H", Trace: trace}
+	var algorithm optimization.Algorithm = optimization.OverlapOptimizer{MaxIterations: iters, TimeLimit: time.Hour, DisableBaseline: os.Getenv("PERF_ALG") != "H", Trace: trace}
 	if os.Getenv("PERF_ALG") == "R" {
-		algorithm = optimization.LSMCPP{MaxIterations: iters, TimeLimit: time.Hour, Trace: trace}
+		algorithm = optimization.DisjointOptimizer{MaxIterations: iters, TimeLimit: time.Hour, Trace: trace}
 	}
 	solution, err := algorithm.Solve(problem)
 	if err != nil {

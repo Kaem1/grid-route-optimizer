@@ -1,4 +1,4 @@
-// Command algorithm-tests runs LS-MCPP algorithms against every test board.
+// Command algorithm-tests runs optimizer variants against every test board.
 package main
 
 import (
@@ -54,8 +54,8 @@ func run(out io.Writer, args []string) error {
 	}
 
 	algorithms := []optimization.Algorithm{
-		optimization.LSMCPP{},
-		optimization.LSMCPPOverlap{},
+		optimization.DisjointOptimizer{},
+		optimization.OverlapOptimizer{},
 	}
 	var failures []error
 	for _, board := range boards {

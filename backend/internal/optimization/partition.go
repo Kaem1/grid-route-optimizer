@@ -25,9 +25,7 @@ func validateProblem(problem Problem) error {
 	return nil
 }
 
-// routeAllRegions computes the final, reported route (and its cost) for
-// every robot's region via RouteRegion (nearest-neighbor + 2-opt/Or-opt,
-// algorithms_patch.md "routing_tsp.py" level 2).
+// routeAllRegions computes final routes and costs for the robot regions.
 func routeAllRegions(g *graph.Graph, starts []graph.VertexID, regions []map[graph.VertexID]bool, returnToStart bool) ([][]graph.VertexID, []int, error) {
 	walks := make([][]graph.VertexID, len(starts))
 	costs := make([]int, len(starts))
@@ -98,8 +96,7 @@ func sortedCells(g *graph.Graph, region map[graph.VertexID]bool) []graph.VertexI
 	return cells
 }
 
-// buildSolution assembles a Solution from per-robot walks/costs, shared by
-// every method (spec section 3).
+// buildSolution assembles a Solution from per-robot walks and costs.
 func buildSolution(problem Problem, walks [][]graph.VertexID, costs []int) Solution {
 	result := make([]routes.Route, len(walks))
 	for i, walk := range walks {

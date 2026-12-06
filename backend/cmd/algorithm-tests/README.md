@@ -1,4 +1,4 @@
-# Konsolowe porównanie LS-MCPP
+# Konsolowe porównanie wariantów
 
 Uruchom z katalogu `backend`:
 
@@ -6,7 +6,7 @@ Uruchom z katalogu `backend`:
 go run .\cmd\algorithm-tests
 ```
 
-Polecenie automatycznie uruchamia `ls-mcpp` i `ls-mcpp-overlap` na każdej
+Polecenie automatycznie uruchamia R (`ls-mcpp`) i H (`ls-mcpp-overlap`) na każdej
 planszy `.txt` z `internal/test_boards`. Wynik to CSV: plansza, algorytm,
 makespan, teoretyczne minimum i procent różnicy względem minimum. Nie są
 wypisywane trasy ani dodatkowe diagnostyki; błędy trafiają na standardowe
@@ -15,14 +15,14 @@ wyjście błędów.
 Teoretyczne minimum to globalne dolne ograniczenie makespanu. Procent różnicy
 jest liczony jako `(makespan - minimum) / minimum * 100`.
 
-`ls-mcpp-overlap` zachowuje wynik zwykłego LS-MCPP jako punkt odniesienia i
+H zachowuje wynik R jako punkt odniesienia i
 wybiera lepsze rozwiązanie według makespanu, sumy długości, a następnie liczby
 współdzielonych pól. Dodatkowo próbuje podziału z ziarnami wybranymi metodą
 farthest-point, używa niszczenia fragmentów o różnej wielkości i poprawia
 kolejność celów lokalnym 2-opt. Na końcu próbuje też przeliczyć każdą trasę
 przez wszystkie odwiedzone przez nią pola, zachowując nową trasę tylko przy
 poprawie wyniku. Referencyjny przebieg LS-MCPP i końcowe poprawianie tras
-zwiększają czas wykonania overlap.
+zwiększają czas wykonania H.
 
 Testy runnera:
 
@@ -58,15 +58,15 @@ pomiarów bez ponownego wykonywania kosztownych eksperymentów.
 
 W trybie losowym seed określa zarówno planszę, jak i algorytm. Domyślne
 ustawienia algorytmów ograniczają czas ich pętli wyszukiwania, ale nie
-cały czas `Solve`. Overlap uruchamia również bazowy LS-MCPP.
+cały czas `Solve`. H uruchamia również bazowy wariant R.
 
 ## Warianty używane w pracy
 
 | `-algorithm`            | Nazwa w pracy            | Opis |
 |-------------------------|--------------------------|------|
-| `ls-mcpp`               | wariant rozłączny        | spójne, rozłączne regiony robotów |
-| `ls-mcpp-overlap-pure`  | wariant z nakładaniem    | overlap bez wewnętrznego przebiegu LS-MCPP i bez kandydata rozłącznego (`DisableBaseline`) |
-| `ls-mcpp-overlap`       | wariant hybrydowy        | zachowanie domyślne aplikacji/API: overlap + przebieg rozłączny, wybór lepszego |
+| `ls-mcpp`               | R (rozłączne)            | spójne, rozłączne regiony robotów |
+| `ls-mcpp-overlap-pure`  | N (nakładanie)           | nakładanie bez wewnętrznego przebiegu R i bez kandydata rozłącznego (`DisableBaseline`) |
+| `ls-mcpp-overlap`       | H (hybrydowy)            | nakładanie + przebieg R, wybór lepszego |
 
 Dodatkowe flagi trybu `experiment`:
 
@@ -79,9 +79,11 @@ przetwarzanie końcowe, końcowe RouteRegion, wewnętrzny przebieg rozłączny),
 liczbą iteracji i – dla wariantu hybrydowego – informacją, który kandydat
 został wybrany.
 
-## Odtworzenie eksperymentów z pracy
+## Skrypty eksperymentalne
 
-Skrypty w `experiments/` (Python 3 z `matplotlib`, `numpy`, `scipy`):
+Skrypty w `experiments/` wymagają Pythona 3; analiza i rysowanie wymagają
+`matplotlib` i `numpy`. Poniższe polecenia uruchamia się z katalogu głównego
+projektu:
 
 ```powershell
 python experiments\run.py main      # seria główna (limit 2 s)
@@ -91,4 +93,9 @@ python experiments\routes.py 1      # rysunek tras (ziarno 1, bez powrotu)
 ```
 
 Surowe wyniki trafiają do `experiments/results/*.jsonl`; przebiegi są
-wznawialne (pomiary już zapisane są pomijane).
+wznawialne (pomiary już zapisane są pomijane). Skrypty analizy i rysowania
+zapisują także pliki w sąsiednim katalogu pracy LaTeX. Istniejące pliki
+wyników są historycznymi pomiarami: ponowne wykonanie kodu nie gwarantuje
+identycznych wyników i może dopisać dane lub nadpisać wygenerowane materiały.
+Konsolowy generator plansz dla eksperymentów jest odrębny od generatora
+używanego w aplikacji webowej.

@@ -1,8 +1,11 @@
 .github/*
 *.txt
+!backend/internal/test_boards/*.txt
 test_results/
-!/ls-mcpp.txt
-!/ls-mcpp-overlap.txt
 experiments/bin/
 experiments/results/*.log
 __pycache__/
+.venv/
+backend/server.exe
+backend/algorithm-tests.test.exe
+!backend/internal/test_boards/*.txt

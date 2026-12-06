@@ -276,7 +276,7 @@ def table_long(main, long):
 \toprule
 & & & \multicolumn{2}{c}{$\overline{M}$} & \multicolumn{2}{c}{\emph{gap} [\%]} & {Czas [s]} & \multicolumn{2}{c}{Iteracje LNS} \\
 \cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){9-10}
-{Powr?t} & {Rozmiar} & {Wariant} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} \\
+{Powrót} & {Rozmiar} & {Wariant} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} & {\SI{10}{s}} & {\SI{2}{s}} & {\SI{10}{s}} \\
 \midrule
 """ + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
     return summary
@@ -363,11 +363,11 @@ def plot_long(main, long):
                 x = np.arange(len(sizes)) + (j - 1) * 0.28 + (k - 0.5) * 0.13
                 ax.bar(x, values, 0.13, color=COLORS[a], hatch=hatch, edgecolor="white" if hatch else COLORS[a],
                        label=f"{LABELS[a]}, " + ("limit 10 s" if k else "limit 2 s"))
-        ax.set_xticks(range(len(sizes)), [f"{s}?{s}" for s in sizes])
+        ax.set_xticks(range(len(sizes)), [f"{s}×{s}" for s in sizes])
         ax.set_xlabel("Rozmiar planszy")
         ax.set_title("Z powrotem do startu" if closed else "Bez powrotu")
         comma(ax)
-    axes[0].set_ylabel("?redni gap [%]")
+    axes[0].set_ylabel("Średni gap [%]")
     axes[0].legend(fontsize=8, ncol=1, loc="upper left")
     save(fig, "limit_czasu.pdf")
 

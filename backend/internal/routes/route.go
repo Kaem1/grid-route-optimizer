@@ -1,5 +1,4 @@
-// Package routes holds the Route domain model (see project instructions,
-// section 31): a route is a real domain object, not just a visual effect.
+// Package routes holds the route domain model.
 package routes
 
 import "grid-route-optimizer/internal/graph"

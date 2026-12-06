@@ -2,6 +2,7 @@ package optimization_test
 
 import (
 	"testing"
+	"time"
 
 	"grid-route-optimizer/internal/grid"
 	"grid-route-optimizer/internal/optimization"
@@ -10,6 +11,29 @@ import (
 func newService() *optimization.Service {
 	registry := optimization.NewRegistry(optimization.LSMCPP{})
 	return optimization.NewService(registry)
+}
+
+func TestBenchmarkOverlapVariantsKeepDistinctBaselineBehavior(t *testing.T) {
+	spec := grid.GridSpec{Cols: 2, Rows: 2, ActiveVertices: []string{"0,0", "1,0", "0,1", "1,1"}}
+	for _, test := range []struct {
+		name         string
+		wantBaseline bool
+	}{
+		{optimization.PureOverlapAlgorithm, false},
+		{"ls-mcpp-overlap", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			trace := &optimization.SolveTrace{}
+			service := optimization.NewService(optimization.NewRegistry(optimization.LSMCPPOverlap{MaxIterations: 1, Trace: trace}))
+			_, err := service.SimulateWithOptions(spec, []string{"0,0", "1,1"}, test.name, false, 1, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (trace.Baseline != nil) != test.wantBaseline {
+				t.Fatalf("baseline trace present = %t, want %t", trace.Baseline != nil, test.wantBaseline)
+			}
+		})
+	}
 }
 
 func TestServiceSimulateHappyPath(t *testing.T) {

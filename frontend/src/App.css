@@ -26,6 +26,7 @@ button:disabled, select:disabled, input:disabled { opacity: .5; cursor: not-allo
 .button-row { display: flex; gap: 8px; }
 .button-row button { flex: 1; }
 .next-button { margin-top: auto; }
+.test-mode-button { width: 100%; }
 .hint, .error { margin: 0; font-size: 12px; line-height: 1.5; color: #687891; }
 .error { color: #b42318; }
 .board-summary { padding: 10px; border-radius: 8px; background: #f3f6fb; color: #53647d; font-size: 12px; }
@@ -56,10 +57,43 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: lef
 th, td { padding: 12px; border-bottom: 1px solid #e4eaf2; white-space: nowrap; }
 thead th { color: #687891; font-weight: 600; }
 .dialog-actions { display: flex; justify-content: flex-end; margin-top: 20px; }
+.benchmark-panel { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 24px; }
+.benchmark-heading, .benchmark-results-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.benchmark-heading { margin-bottom: 20px; }
+.benchmark-heading h1, .benchmark-results-heading h2 { margin: 0; }
+.benchmark-heading h1 { font-size: 22px; }
+.benchmark-heading p, .benchmark-results-heading p { margin: 6px 0 0; }
+.benchmark-layout { display: grid; grid-template-columns: minmax(270px, 360px) minmax(0, 1fr); align-items: start; gap: 20px; }
+.benchmark-settings, .benchmark-results { min-width: 0; padding: 20px; background: #fff; border: 1px solid #dfe6f0; border-radius: 12px; }
+.benchmark-settings { display: flex; flex-direction: column; gap: 20px; }
+.benchmark-settings section { display: flex; flex-direction: column; gap: 10px; }
+.benchmark-settings h2, .benchmark-results h2 { font-size: 16px; }
+.benchmark-settings .tabs button { font-size: 12px; }
+.benchmark-checklist { display: flex; flex-direction: column; gap: 9px; max-height: 240px; overflow-y: auto; }
+.benchmark-checklist .check-label { align-items: flex-start; justify-content: flex-start; }
+.benchmark-checklist small { display: block; color: #687891; font-size: 11px; margin-top: 3px; }
+.benchmark-input-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.benchmark-input-grid label { display: flex; flex-direction: column; align-items: stretch; gap: 5px; font-size: 12px; color: #40516b; }
+.benchmark-input-grid input { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #cad5e4; border-radius: 8px; padding: 8px; color: #17233a; }
+.benchmark-settings .check-label { justify-content: flex-start; }
+.benchmark-actions { display: flex; gap: 8px; }
+.benchmark-actions .primary-button { flex: 1; }
+.benchmark-results-heading { align-items: center; margin-bottom: 14px; }
+.benchmark-result-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.benchmark-results-heading h2 { margin: 0; }
+.benchmark-empty { padding: 24px 12px; text-align: center; color: #687891; font-size: 13px; background: #f7f9fc; border-radius: 8px; }
+.benchmark-table { min-width: 600px; }
+.benchmark-table tbody th { color: #263b5b; font-weight: 600; }
+.benchmark-errors { margin-top: 18px; padding: 12px 14px; border: 1px solid #f1c5c2; border-radius: 8px; background: #fff8f7; color: #8f1d14; font-size: 12px; }
+.benchmark-errors h3 { margin: 0 0 8px; font-size: 13px; }
+.benchmark-errors p { margin: 5px 0; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .topbar { padding: 10px 14px; }
   .workspace { flex-direction: column-reverse; }
   .side-panel { width: 100%; max-height: 50%; border-right: 0; border-top: 1px solid #dfe6f0; padding: 14px; }
   .grid-area { min-height: 200px; }
   .canvas-toolbar { right: 8px; bottom: 8px; }
+  .benchmark-panel { padding: 14px; }
+  .benchmark-layout { grid-template-columns: minmax(0, 1fr); }
+  .benchmark-heading { align-items: center; }
 }

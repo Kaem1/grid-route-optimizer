@@ -1,8 +1,4 @@
-// Package grid builds the domain graph for a rectangular 2D board out of a
-// wire-friendly GridSpec. It is the "Krata 2D" from project instructions
-// section 16, and doubles as the Subgraph builder from section 6/34: the
-// frontend already resolved which cells are selected, so ActiveVertices here
-// plays the role of the target subgraph's vertex set.
+// Package grid builds a graph from a rectangular 2D board definition.
 package grid
 
 import (
@@ -70,11 +66,8 @@ func ParseEdgeKey(key string) (a, b string, err error) {
 	return parts[0], parts[1], nil
 }
 
-// Build converts a GridSpec into a domain graph: every active vertex
-// becomes a graph.Vertex, and every pair of orthogonally adjacent active
-// vertices is connected unless a wall blocks the passage between them (see
-// project instructions, sections 8-14). The backend re-validates everything
-// instead of trusting the frontend (section 47).
+// Build validates a GridSpec and connects orthogonally adjacent active cells
+// unless a wall blocks the passage.
 func Build(spec GridSpec) (*graph.Graph, error) {
 	if (spec.Dimensions != 0 && spec.Dimensions != 2) || spec.Depth != 0 {
 		return nil, fmt.Errorf("only 2D grids are supported")

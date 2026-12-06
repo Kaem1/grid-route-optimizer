@@ -119,9 +119,7 @@ function applyStepEvents(runtime: Runtime, step: number, sign: 1 | -1): void {
 
 // Drives the step-by-step playback of a computed solution: precomputes the
 // per-step movement events once, then advances/rewinds by mutating a small
-// accumulator so every step transition costs O(agents) regardless of how
-// long the simulation is (see project instructions section 48 — must stay
-// usable on large grids/long routes).
+// accumulator so each step transition costs O(agents), regardless of route length.
 export function useSimulation(): SimulationState {
   const [active, setActive] = useState(false);
   const [algorithm, setAlgorithm] = useState("");

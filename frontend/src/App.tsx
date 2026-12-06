@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
-import { generateRandomBoard, getAlgorithms, runSimulation, type MetricsDTO } from "./api/simulationApi";
+import { algorithmLabel, displayAlgorithmError, variants } from "./algorithms";
+import { generateRandomBoard, getAlgorithms, runSimulation, type BenchmarkResultDTO, type MetricsDTO } from "./api/simulationApi";
 import { GridCanvas, type GridCanvasHandle } from "./components/GridCanvas";
+import BenchmarkPanel from "./components/BenchmarkPanel";
 import type { EditTool } from "./rendering/GridRenderer";
 import { deleteBoard, listBoards, saveBoard, type SavedBoard } from "./state/boardStorage";
 import { useBoardState } from "./state/useBoardState";
@@ -9,8 +11,7 @@ import { useSimulation } from "./state/useSimulation";
 
 const DEFAULT_COLS = 24;
 const DEFAULT_ROWS = 16;
-const COMPARED_ALGORITHMS = ["ls-mcpp", "ls-mcpp-overlap"] as const;
-type Mode = "menu" | "edit" | "simulation";
+type Mode = "menu" | "edit" | "simulation" | "testing";
 type Comparison = { algorithm: string; elapsed: number; metrics: MetricsDTO };
 
 function ComparisonDialog({ results, onClose }: { results: Comparison[]; onClose: () => void }) {
@@ -28,7 +29,7 @@ function ComparisonDialog({ results, onClose }: { results: Comparison[]; onClose
         <table>
           <thead><tr><th>Algorytm</th><th>Makespan</th><th>Czas</th><th>Suma długości</th><th>Trasy</th><th>Pokrycie</th><th>Dolne ograniczenie</th><th>Odstęp</th></tr></thead>
           <tbody>{results.map(({ algorithm, elapsed, metrics }) => (
-            <tr key={algorithm}><th scope="row">{algorithm}</th><td>{metrics.makespan}</td><td>{(elapsed / 1000).toFixed(2)} s</td><td>{metrics.totalLength}</td><td>{metrics.numberOfRoutes}</td><td>{(metrics.coverageRatio * 100).toFixed(1)}% ({metrics.coveredVertices})</td><td>{metrics.lowerBound}</td><td>{(metrics.gap * 100).toFixed(1)}%</td></tr>
+            <tr key={algorithm}><th scope="row">{algorithmLabel(algorithm)}</th><td>{metrics.makespan}</td><td>{(elapsed / 1000).toFixed(2)} s</td><td>{metrics.totalLength}</td><td>{metrics.numberOfRoutes}</td><td>{(metrics.coverageRatio * 100).toFixed(1)}% ({metrics.coveredVertices})</td><td>{metrics.lowerBound}</td><td>{(metrics.gap * 100).toFixed(1)}%</td></tr>
           ))}</tbody>
         </table>
       </div>
@@ -46,6 +47,9 @@ function App() {
   const [draftCols, setDraftCols] = useState(DEFAULT_COLS);
   const [draftRows, setDraftRows] = useState(DEFAULT_ROWS);
   const [randomBoardSize, setRandomBoardSize] = useState(DEFAULT_COLS);
+  const [randomObstaclePercent, setRandomObstaclePercent] = useState(15);
+  const [randomRobotCount, setRandomRobotCount] = useState(Math.ceil(DEFAULT_COLS / 5));
+  const [randomSeed, setRandomSeed] = useState("");
   const [busy, setBusy] = useState<"generate" | "simulation" | "compare" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tool, setTool] = useState<EditTool>("select");
@@ -54,6 +58,7 @@ function App() {
   const [algorithmError, setAlgorithmError] = useState<string | null>(null);
   const [returnToStart, setReturnToStart] = useState(false);
   const [comparison, setComparison] = useState<Comparison[] | null>(null);
+  const [benchmarkResults, setBenchmarkResults] = useState<BenchmarkResultDTO[]>([]);
   const [savedBoards, setSavedBoards] = useState<SavedBoard[]>([]);
   const [boardName, setBoardName] = useState("");
   const [selectedBoard, setSelectedBoard] = useState("");
@@ -69,9 +74,10 @@ function App() {
     try {
       const response = await getAlgorithms();
       setAlgorithmError(null);
-      setAlgorithms(response.algorithms);
-      setSelectedAlgorithm((current) => response.algorithms.includes(current) ? current : response.algorithms[0] || "");
-      if (response.algorithms.length === 0) setAlgorithmError("Serwer nie udostępnia żadnych algorytmów.");
+      const available: string[] = variants.filter((variant) => response.algorithms.includes(variant.id)).map((variant) => variant.id);
+      setAlgorithms(available);
+      setSelectedAlgorithm((current) => available.includes(current) ? current : available[0] || "");
+      if (available.length === 0) setAlgorithmError("Serwer nie udostępnia żadnych wariantów.");
     } catch {
       setAlgorithmError("Nie udało się pobrać algorytmów. Sprawdź połączenie z serwerem.");
     }
@@ -128,12 +134,12 @@ function App() {
   };
 
   const handleGenerate = async () => {
-    if (!Number.isInteger(randomBoardSize) || randomBoardSize < 2 || randomBoardSize > 300) return;
+    if (!validRandomSettings) return;
     if (board.activeVertices.size > 0 && !window.confirm("Generowanie zastąpi bieżącą planszę. Kontynuować?")) return;
     setBusy("generate");
     setError(null);
     try {
-      const generated = await generateRandomBoard(randomBoardSize);
+      const generated = await generateRandomBoard(randomBoardSize, randomObstaclePercent, randomRobotCount, randomSeed === "" ? undefined : Number(randomSeed));
       board.load({ name: "", ...generated.grid, startPoints: generated.startPoints });
     } catch (e) { setError(e instanceof Error ? e.message : "Nie udało się wygenerować planszy."); }
     finally { setBusy(null); }
@@ -153,7 +159,7 @@ function App() {
       const response = await runSimulation(grid(), Array.from(board.startPoints), selectedAlgorithm, returnToStart);
       simulation.start(response);
       setMode("simulation");
-    } catch (e) { setError(e instanceof Error ? e.message : "Nie udało się uruchomić symulacji."); }
+    } catch (e) { setError(e instanceof Error ? displayAlgorithmError(e.message) : "Nie udało się uruchomić symulacji."); }
     finally { setBusy(null); }
   };
 
@@ -165,13 +171,13 @@ function App() {
     const starts = Array.from(board.startPoints);
     try {
       const results: Comparison[] = [];
-      for (const algorithm of COMPARED_ALGORITHMS) {
+      for (const algorithm of algorithms) {
         const start = performance.now();
         try {
           const response = await runSimulation(currentGrid, starts, algorithm, returnToStart);
           results.push({ algorithm, elapsed: performance.now() - start, metrics: response.metrics });
         } catch (e) {
-          throw new Error(`${algorithm}: ${e instanceof Error ? e.message : "Błąd obliczeń"}`);
+          throw new Error(`${algorithmLabel(algorithm)}: ${e instanceof Error ? displayAlgorithmError(e.message) : "Błąd obliczeń"}`);
         }
       }
       setComparison(results);
@@ -186,20 +192,27 @@ function App() {
     setMode("edit");
   };
   const validSize = (value: number) => Number.isInteger(value) && value >= 2 && value <= 300;
+  const randomActiveCells = randomBoardSize * randomBoardSize - Math.floor(randomBoardSize * randomBoardSize * randomObstaclePercent / 100);
+  const validRandomSettings = validSize(randomBoardSize) &&
+    Number.isInteger(randomObstaclePercent) && randomObstaclePercent >= 0 && randomObstaclePercent <= 90 &&
+    Number.isInteger(randomRobotCount) && randomRobotCount >= 1 && randomRobotCount <= randomActiveCells &&
+    (randomSeed === "" || (/^-?\d+$/.test(randomSeed) && Number.isSafeInteger(Number(randomSeed))));
 
   return (
     <div className="app">
       <header className="topbar">
         <div><span className="brand-mark">▦</span><strong>Grid Route Optimizer</strong></div>
-        <span className="topbar-context">{mode === "edit" ? "Edytor planszy" : mode === "simulation" ? "Symulacja" : "Planowanie tras"}</span>
+        <span className="topbar-context">{mode === "edit" ? "Edytor planszy" : mode === "simulation" ? "Symulacja" : mode === "testing" ? "Testy porównawcze" : "Planowanie tras"}</span>
       </header>
       <div className="workspace">
+        {mode === "testing" ? <BenchmarkPanel key={algorithms.join(",")} algorithms={algorithms} algorithmError={algorithmError} onRetryAlgorithms={loadAlgorithms} onClose={() => setMode("menu")} results={benchmarkResults} setResults={setBenchmarkResults} /> : <>
         <aside className="side-panel">
           {mode === "menu" && <>
             <div className="tabs" role="tablist" aria-label="Ustawienia">
               <button role="tab" aria-selected={tab === "board"} onClick={() => { setTab("board"); setError(null); }}>1. Plansza</button>
               <button role="tab" aria-selected={tab === "run"} onClick={() => { setTab("run"); setError(null); }}>2. Obliczenia</button>
             </div>
+          <button className="test-mode-button" onClick={() => setMode("testing")} disabled={busy !== null}>Otwórz moduł testów porównawczych</button>
             {tab === "board" ? <>
               <section>
                 <h2>Przygotuj planszę</h2>
@@ -210,8 +223,11 @@ function App() {
               <section>
                 <h2>Losowa plansza</h2>
                 <label>Rozmiar (n × n)<input type="number" min={2} max={300} value={randomBoardSize} onChange={(e) => setRandomBoardSize(Number(e.target.value))} disabled={busy !== null} /></label>
-                <button onClick={handleGenerate} disabled={busy !== null || !validSize(randomBoardSize)}>{busy === "generate" ? "Generowanie…" : "Generuj planszę"}</button>
-                <p className="hint">Punkty startowe zostaną rozmieszczone automatycznie.</p>
+                <label>Przeszkody (%)<input type="number" min={0} max={90} value={randomObstaclePercent} onChange={(e) => setRandomObstaclePercent(Number(e.target.value))} disabled={busy !== null} /></label>
+                <label>Liczba robotów<input type="number" min={1} max={randomActiveCells} value={randomRobotCount} onChange={(e) => setRandomRobotCount(Number(e.target.value))} disabled={busy !== null} /></label>
+                <label>Ziarno (opcjonalne)<input type="number" value={randomSeed} onChange={(e) => setRandomSeed(e.target.value)} disabled={busy !== null} /></label>
+                <button onClick={handleGenerate} disabled={busy !== null || !validRandomSettings}>{busy === "generate" ? "Generowanie…" : "Generuj planszę"}</button>
+                <p className="hint">Przeszkody: 0–90% pól, ściany: około 5% dostępnych przejść. Robotów nie może być więcej niż aktywnych pól. Ziarno pozwala odtworzyć planszę; puste pole wybiera je automatycznie.</p>
               </section>
               <section>
                 <h2>Zapisane plansze</h2>
@@ -231,7 +247,7 @@ function App() {
                 <h2>Ustawienia obliczeń</h2>
                 <label className="stacked">Algorytm
                   <select value={selectedAlgorithm} disabled={algorithms.length === 0 || busy !== null} onChange={(e) => setSelectedAlgorithm(e.target.value)}>
-                    {algorithms.length === 0 ? <option value="">Brak algorytmów</option> : algorithms.map((name) => <option key={name} value={name}>{name}</option>)}
+                    {algorithms.length === 0 ? <option value="">Brak algorytmów</option> : algorithms.map((name) => <option key={name} value={name}>{algorithmLabel(name)}</option>)}
                   </select>
                 </label>
                 {algorithmError && <><p className="error" role="alert">{algorithmError}</p><button onClick={loadAlgorithms}>Spróbuj ponownie</button></>}
@@ -240,8 +256,8 @@ function App() {
               <section>
                 <h2>Wyniki</h2>
                 <button className="primary-button" onClick={handleRun} disabled={!canRun || !selectedAlgorithm}>{busy === "simulation" ? "Obliczanie…" : "Uruchom symulację"}</button>
-                <button onClick={handleCompare} disabled={!canRun}>{busy === "compare" ? "Porównywanie…" : "Porównaj algorytmy"}</button>
-                <p className="hint">Porównanie uruchamia ls-mcpp i ls-mcpp-overlap na tej samej planszy, bez odtwarzania tras.</p>
+                <button onClick={handleCompare} disabled={!canRun || algorithms.length === 0}>{busy === "compare" ? "Porównywanie…" : "Porównaj algorytmy"}</button>
+                <p className="hint">Porównanie uruchamia dostępne warianty na tej samej planszy, bez odtwarzania tras.</p>
                 {!canRun && busy === null && <p className="hint">Najpierw zaznacz pola i dodaj przynajmniej jeden punkt startowy.</p>}
               </section>
             </>}
@@ -264,7 +280,7 @@ function App() {
           </>}
 
           {mode === "simulation" && <>
-            <section><h2>Odtwarzanie</h2><p className="hint">{simulation.algorithm}</p><p className="step-count">Krok {simulation.step} / {simulation.maxStep}</p>
+            <section><h2>Odtwarzanie</h2><p className="hint">{algorithmLabel(simulation.algorithm)}</p><p className="step-count">Krok {simulation.step} / {simulation.maxStep}</p>
               <div className="button-row"><button onClick={simulation.skipToStart}>Do początku</button><button onClick={simulation.skipToEnd}>Do końca</button></div>
               <div className="button-row"><button onClick={simulation.stepBackward} disabled={simulation.step === 0}>← Wstecz</button><button onClick={simulation.stepForward} disabled={simulation.step >= simulation.maxStep}>Dalej →</button></div>
               <button className="primary-button" onClick={simulation.togglePlay} disabled={simulation.step >= simulation.maxStep && !simulation.isPlaying}>{simulation.isPlaying ? "Pauza" : "Odtwarzaj"}</button>
@@ -278,6 +294,7 @@ function App() {
           <GridCanvas ref={canvasRef} snapshot={snapshot} editable={mode === "edit"} tool={tool} simulation={mode === "simulation" ? simulation.snapshot : null} onVertexPaint={board.setVertexActive} onEdgePaint={board.setWallActive} onStartPointPaint={board.setStartPointActive} />
           <div className="canvas-toolbar" aria-label="Sterowanie widokiem"><button onClick={() => canvasRef.current?.zoomIn()} aria-label="Powiększ">+</button><button onClick={() => canvasRef.current?.zoomOut()} aria-label="Pomniejsz">−</button><button onClick={() => canvasRef.current?.fitToGrid()}>Dopasuj</button><button onClick={() => canvasRef.current?.resetView()}>Reset</button></div>
         </main>
+        </>}
       </div>
       {comparison && <ComparisonDialog results={comparison} onClose={() => setComparison(null)} />}
     </div>

@@ -1,5 +1,3 @@
-// Pure grid/graph helpers. No rendering or React dependencies here (see project instructions, section 19/65).
-
 export function vertexId(x: number, y: number): string {
   return `${x},${y}`;
 }

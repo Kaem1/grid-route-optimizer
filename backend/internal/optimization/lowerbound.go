@@ -2,10 +2,7 @@ package optimization
 
 import "grid-route-optimizer/internal/graph"
 
-// LowerBoundGlobal is the section-5 (patched) lower bound on makespan,
-// independent of any particular partition: the max of a counting bound, a
-// graph-distance bound, and (for return_to_start) a checkerboard-parity
-// bound (algorithms_patch.md section "Zmiana sekcji 5").
+// LowerBoundGlobal combines counting, distance and closed-walk parity bounds.
 func LowerBoundGlobal(problem Problem) int {
 	g := problem.Graph
 	k := len(problem.StartPoints)
@@ -77,7 +74,7 @@ func distanceLowerBound(dist map[graph.VertexID]int, returnToStart bool) int {
 
 // globalParityLowerBound: for return_to_start only, makespan >=
 // ceil((N + Δ_total) / k), derived by chaining all k closed walks into one
-// even-length multi-walk covering the whole board (patch section 5). Not
+// even-length multi-walk covering the whole board. Not
 // derived for the open-walk case, so it's skipped there.
 func globalParityLowerBound(g *graph.Graph, k int, returnToStart bool) int {
 	if !returnToStart {

@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 
 	"grid-route-optimizer/internal/grid"
 	"grid-route-optimizer/internal/optimization"
 )
 
-// Server wires HTTP handlers to the optimization service. It has no domain
-// logic of its own (see project instructions, section 45).
+// Server wires HTTP handlers to the optimization service.
 type Server struct {
 	simulation    *optimization.Service
 	allowedOrigin string
@@ -27,6 +27,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/algorithms", s.handleAlgorithms)
 	mux.HandleFunc("/api/boards/random", s.handleRandomBoard)
+	mux.HandleFunc("/api/test-boards", s.handleTestBoards)
+	mux.HandleFunc("/api/benchmark", s.handleBenchmark)
 	mux.HandleFunc("/api/simulate", s.handleSimulate)
 	return mux
 }
@@ -101,7 +103,27 @@ func (s *Server) handleRandomBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	spec, startPoints, err := grid.GenerateRandomBoard(req.Size)
+	if (req.ObstaclePercent == nil) != (req.RobotCount == nil) {
+		s.writeError(w, http.StatusBadRequest, "obstacle percentage and robot count must be provided together")
+		return
+	}
+	cols, rows := req.Cols, req.Rows
+	if req.Size != 0 {
+		if cols != 0 || rows != 0 {
+			s.writeError(w, http.StatusBadRequest, "specify size or dimensions, not both")
+			return
+		}
+		cols, rows = req.Size, req.Size
+	}
+	obstacles, robots := 15, (cols+4)/5
+	if req.ObstaclePercent != nil {
+		obstacles, robots = *req.ObstaclePercent, *req.RobotCount
+	}
+	seed := time.Now().UnixNano()
+	if req.Seed != nil {
+		seed = *req.Seed
+	}
+	spec, startPoints, err := grid.GenerateConfiguredRandomBoard(cols, rows, obstacles, robots, seed)
 	if err != nil {
 		s.writeError(w, http.StatusBadRequest, err.Error())
 		return

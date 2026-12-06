@@ -2,18 +2,13 @@ package optimization
 
 import "sort"
 
-// Algorithm computes a Solution for a given Problem. Implementations must
-// stay free of HTTP/JSON/rendering concerns so they can be tested and
-// benchmarked in isolation (see project instructions, section 37).
+// Algorithm computes a Solution for a given Problem.
 type Algorithm interface {
 	Name() string
 	Solve(problem Problem) (Solution, error)
 }
 
-// Registry looks algorithms up by name so the API layer can select one
-// requested by the frontend without depending on concrete implementations
-// (see project instructions, section 38 — the project must support
-// multiple algorithms).
+// Registry looks up algorithms by name.
 type Registry struct {
 	algorithms map[string]Algorithm
 }

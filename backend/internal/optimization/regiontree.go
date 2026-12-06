@@ -7,7 +7,7 @@ import (
 	"grid-route-optimizer/internal/graph"
 )
 
-// TreeKind selects how BuildTree spans a region (algorithm spec section 6):
+// TreeKind selects how BuildTree spans a region:
 // TreeBFS produces a shallow tree (used when routes return to start, where
 // the walk cost doesn't depend on tree shape); TreeDFS produces a deep tree
 // via Warnsdorff's rule, which is cheaper to walk without returning.
@@ -64,7 +64,7 @@ func BuildTree(g *graph.Graph, region map[graph.VertexID]bool, root graph.Vertex
 
 // warnsdorffNext picks the next unvisited in-region neighbor of current
 // with the fewest unvisited in-region neighbors of its own, tie-broken by
-// the ascending order Neighbors already returns (spec section 6).
+// the ascending order Neighbors already returns.
 func warnsdorffNext(g *graph.Graph, region, visited map[graph.VertexID]bool, current graph.VertexID) (graph.VertexID, bool) {
 	best, bestCount, found := graph.VertexID(""), 0, false
 	for _, n := range g.NeighborList(current) {
@@ -86,7 +86,7 @@ func warnsdorffNext(g *graph.Graph, region, visited map[graph.VertexID]bool, cur
 }
 
 // WalkTree turns a spanning tree into a single continuous walk starting and
-// ending at root (algorithm spec section 6). With returnToStart it performs
+// ending at root. With returnToStart it performs
 // a full Euler tour (cost 2(n-1)); otherwise it descends the deepest child
 // last at every node and skips the final return step along that chain
 // (cost 2(n-1) - height(root)), per the "on_last_chain" rule. Implemented
@@ -177,7 +177,7 @@ func treeHeights(children map[graph.VertexID][]graph.VertexID, root graph.Vertex
 
 // sortChildrenByHeight orders each node's children ascending by height (tie
 // broken by the ascending order they already have) so the deepest child is
-// visited last, per spec section 6.3.
+// visited last.
 func sortChildrenByHeight(children map[graph.VertexID][]graph.VertexID, heights map[graph.VertexID]int) {
 	for node, kids := range children {
 		sort.SliceStable(kids, func(i, j int) bool {

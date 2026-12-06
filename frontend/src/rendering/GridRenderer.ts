@@ -89,8 +89,7 @@ function edgeRect(aId: string, bId: string, thickness: number): { x: number; y: 
 }
 
 // Renders the grid board with PixiJS and handles pan/zoom/hover/click interaction.
-// This class owns no domain logic (see project instructions, section 65): it only
-// reports raw vertex/edge hits and displays whatever BoardSnapshot it is given.
+// Reports vertex/edge hits and displays the supplied BoardSnapshot.
 export class GridRenderer {
   private readonly container: HTMLElement;
   private readonly callbacks: GridRendererCallbacks;

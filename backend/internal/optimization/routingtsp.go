@@ -7,12 +7,7 @@ import (
 	"grid-route-optimizer/internal/graph"
 )
 
-// maxTSPRegionSize caps how large a region RouteRegion will run
-// nearest-neighbor + 2-opt/Or-opt on (O(n^2) distance matrix). Larger
-// regions fall back to the cheap spanning-tree walk so the app stays
-// responsive on very large boards (algorithms_patch.md "SkalowalnoÄąâ€şĂ„â€ˇ" notes
-// a KD-tree/lazy-BFS alternative for that case; not implemented here since
-// this interactive app's boards rarely need it).
+// Larger regions use a tree walk to avoid the quadratic TSP distance matrix.
 const maxTSPRegionSize = 2000
 
 // tspNeighborListCount is the "k" in build_neighbor_lists.
@@ -22,19 +17,8 @@ const tspNeighborListCount = 16
 // RouteRegion tries after the first 2-opt/Or-opt convergence.
 const tspPerturbationRestarts = 6
 
-// RouteRegion computes the final, reported route for a region
-// (algorithms_patch.md "Zamiana sekcji 6", level 2): a nearest-neighbor
-// tour over the region's shortest-path distance closure, refined by
-// alternating 2-opt and Or-opt (with a few double-bridge perturbation
-// restarts to escape local optima), then expanded back into an actual
-// graph walk. This replaces WalkRegion's spanning-tree doubling (still
-// used as the cheap "level 1" surrogate cost inside search loops) as the
-// route actually reported to the user. The metric-closure TSP tour treats
-// every cell as a waypoint visited exactly once, so on "thin ring with
-// pinch points" topologies it can occasionally revisit cells twice where a
-// tree-doubling walk wouldn't need to Ă˘â‚¬â€ť RouteRegion falls back to
-// WalkRegion's result whenever it happens to be cheaper, so callers can
-// always rely on RouteRegion being at least as good as WalkRegion.
+// RouteRegion refines a nearest-neighbor tour in the shortest-path metric,
+// expands it into a graph walk, and returns WalkRegion if it is shorter.
 func RouteRegion(g *graph.Graph, region map[graph.VertexID]bool, root graph.VertexID, returnToStart bool) ([]graph.VertexID, error) {
 	fallback, err := WalkRegion(g, region, root, returnToStart)
 	if err != nil {

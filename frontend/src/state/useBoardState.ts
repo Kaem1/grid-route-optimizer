@@ -2,10 +2,7 @@ import { useCallback, useState } from "react";
 import { edgeEndpoints, edgeTouchesVertex } from "../graph/grid";
 import type { SavedBoard } from "./boardStorage";
 
-// UI-facing board state: which cells belong to the board and where walls are.
-// This is interaction state, not the domain graph model owned by the backend
-// (see project instructions, section 66) — it only tracks what the user has
-// selected so it can later be sent to the backend as a subgraph definition.
+// The editor tracks selected cells, walls and start points.
 export interface BoardState {
   cols: number;
   rows: number;

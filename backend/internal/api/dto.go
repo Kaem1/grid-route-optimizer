@@ -1,7 +1,4 @@
-// Package api contains the HTTP layer: wire DTOs and handlers. Domain logic
-// itself lives in internal/optimization and internal/grid; handlers only
-// translate between JSON and those packages (see project instructions,
-// section 45).
+// Package api contains HTTP handlers and their JSON data types.
 package api
 
 // GridDTO mirrors the frontend's BoardSnapshot: which cells are part of the
@@ -24,12 +21,17 @@ type SimulateRequest struct {
 	ReturnToStart bool     `json:"returnToStart"`
 }
 
-// RandomBoardRequest asks the backend to generate a square board.
+// RandomBoardRequest configures a generated board.
 type RandomBoardRequest struct {
-	Size int `json:"size"`
+	Size            int    `json:"size"`
+	Cols            int    `json:"cols,omitempty"`
+	Rows            int    `json:"rows,omitempty"`
+	ObstaclePercent *int   `json:"obstaclePercent,omitempty"`
+	RobotCount      *int   `json:"robotCount,omitempty"`
+	Seed            *int64 `json:"seed,omitempty"`
 }
 
-// RandomBoardResponse contains a generated board and a suggested start cell.
+// RandomBoardResponse contains a generated board and robot start points.
 type RandomBoardResponse struct {
 	Grid        GridDTO  `json:"grid"`
 	StartPoints []string `json:"startPoints"`
@@ -73,4 +75,42 @@ type ErrorResponse struct {
 // HealthResponse is returned by GET /api/health.
 type HealthResponse struct {
 	Status string `json:"status"`
+}
+
+type TestBoardDTO struct {
+	Name        string `json:"name"`
+	Cols        int    `json:"cols"`
+	Rows        int    `json:"rows"`
+	ActiveCells int    `json:"activeCells"`
+	RobotCount  int    `json:"robotCount"`
+}
+
+type TestBoardsResponse struct {
+	Boards []TestBoardDTO `json:"boards"`
+}
+
+type RandomBenchmarkConfig struct {
+	Cols            int `json:"cols"`
+	Rows            int `json:"rows"`
+	ObstaclePercent int `json:"obstaclePercent"`
+	RobotCount      int `json:"robotCount"`
+}
+
+type BenchmarkRequest struct {
+	BoardName     string                 `json:"boardName,omitempty"`
+	RandomBoard   *RandomBenchmarkConfig `json:"randomBoard,omitempty"`
+	Algorithm     string                 `json:"algorithm"`
+	SeedStart     int64                  `json:"seedStart"`
+	SeedCount     int                    `json:"seedCount"`
+	TimeLimitMs   int                    `json:"timeLimitMs"`
+	ReturnToStart bool                   `json:"returnToStart"`
+}
+
+type BenchmarkResultDTO struct {
+	BoardName          string  `json:"boardName"`
+	Algorithm          string  `json:"algorithm"`
+	SeedCount          int     `json:"seedCount"`
+	MakespanMean       float64 `json:"makespanMean"`
+	ElapsedSecondsMean float64 `json:"elapsedSecondsMean"`
+	GapPercentMean     float64 `json:"gapPercentMean"`
 }

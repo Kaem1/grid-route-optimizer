@@ -27,7 +27,7 @@ func TestDefaultAlgorithmsHTTP(t *testing.T) {
 	if err := json.Unmarshal(list.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"ls-mcpp", "ls-mcpp-overlap", "stc-balanced-cuts"}
+	want := []string{"ls-mcpp", "ls-mcpp-overlap", "ls-mcpp-overlap-pure", "stc-balanced-cuts"}
 	if !reflect.DeepEqual(response.Algorithms, want) {
 		t.Fatalf("algorithms: got %v, want %v", response.Algorithms, want)
 	}

@@ -1,7 +1,4 @@
-// Package graph provides the generic graph domain model shared by the grid
-// builder and the optimization algorithms. It has no knowledge of HTTP,
-// JSON, or any rendering technology (see project instructions, sections
-// 19/65/68).
+// Package graph provides the graph model used by the grid and algorithms.
 package graph
 
 import "sort"
@@ -9,8 +6,7 @@ import "sort"
 // VertexID uniquely identifies a vertex using the "x,y" grid format.
 type VertexID string
 
-// Vertex is the domain representation of a single grid cell (see project
-// instructions, section 17).
+// Vertex is the domain representation of a single grid cell.
 type Vertex struct {
 	ID VertexID
 	X  int
@@ -28,9 +24,7 @@ func (v Vertex) Less(o Vertex) bool {
 	return v.ID < o.ID
 }
 
-// Graph is an undirected graph: a passage between A and B is symmetric.
-// Walls/missing passages are represented simply by the absence of an edge,
-// not by a separate "blocked" flag (see project instructions, section 14).
+// Graph is undirected; a wall is represented by the absence of an edge.
 type Graph struct {
 	vertices  map[VertexID]Vertex
 	adjacency map[VertexID]map[VertexID]struct{}

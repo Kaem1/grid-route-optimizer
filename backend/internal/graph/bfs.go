@@ -1,11 +1,9 @@
 package graph
 
 // MultiSourceBFS assigns every vertex reachable from sources to whichever
-// source discovers it first, using a single FIFO queue seeded with the
-// sources in order (algorithm spec section 4: "kolejka FIFO inicjalizowana
-// startami w kolejności indeksów robotów; sąsiedzi rozpatrywani w kolejności
-// rosnącej"). Neighbors are already visited in ascending (Y,X) order via
-// Neighbors, so the result is fully deterministic. Vertices unreachable
+// source discovers it first, using a FIFO queue seeded in source order.
+// Neighbors are visited in ascending (Y,X) order, so the result is
+// deterministic. Vertices unreachable
 // from every source are simply absent from the returned maps.
 //
 // owner maps a vertex to the index (into sources) of the source that
